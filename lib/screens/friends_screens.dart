@@ -224,10 +224,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
               type: 'friend_request',
               title: 'Friend request',
               body: '${me.displayName} wants to add you as a friend.',
-              // requestId is set after the doc is created inside the repo;
-              // the NotificationsScreen queries watchIncomingRequests directly
-              // which always has the live doc. We pass actorUid so the
-              // notification row can link back to the request.
+              requestId: FriendRepository.requestDocumentId(me.uid, _foundUid!),
             );
           }
           showToast(context, 'Friend request sent to $_foundName!');

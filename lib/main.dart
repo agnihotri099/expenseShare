@@ -1,6 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'core/routes.dart';
 import 'core/theme.dart';
 import 'firebase_options.dart';
@@ -10,6 +11,10 @@ import 'providers/auth_providers.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  final languageCode = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+  if (languageCode.isNotEmpty && languageCode != 'und') {
+    await FirebaseAuth.instance.setLanguageCode(languageCode);
+  }
   runApp(const ProviderScope(child: ExpenseShareApp()));
 }
 

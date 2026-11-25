@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../models/app_user.dart';
+import 'identifier_functions_client.dart';
 
 /// A user-presentable authentication error.
 class AuthFailure implements Exception {
@@ -31,6 +36,12 @@ abstract class AuthRepository {
   Future<void> signOut();
 }
 
+abstract interface class AccountSetupRepository {
+  Future<void> claimUsername(String username);
+  Future<String?> beginPhoneVerification(String phoneNumber);
+  Future<void> confirmPhoneVerification(String verificationId, String smsCode);
+}
+
 AppUser? _toAppUser(User? u) {
   if (u == null) return null;
   final email = u.email ?? '';
@@ -41,17 +52,39 @@ AppUser? _toAppUser(User? u) {
     photoUrl: u.photoURL,
     emailVerified: u.emailVerified,
     usesPassword: u.providerData.any((p) => p.providerId == 'password'),
+    // username and phone are loaded from Firestore in userChanges()
+    phone: u.phoneNumber,
   );
 }
 
-class FirebaseAuthRepository implements AuthRepository {
-  FirebaseAuthRepository({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
+class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
+  FirebaseAuthRepository({FirebaseAuth? auth, FirebaseFirestore? firestore})
+      : _auth = auth ?? FirebaseAuth.instance,
+        _firestore = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
+  final IdentifierFunctionsClient _identifierFunctions = IdentifierFunctionsClient();
   Future<void>? _googleInit;
 
   @override
-  Stream<AppUser?> userChanges() => _auth.userChanges().map(_toAppUser);
+  Stream<AppUser?> userChanges() {
+    // Merge Firebase Auth stream with Firestore profile to include username.
+    return _auth.userChanges().asyncMap((u) async {
+      final base = _toAppUser(u);
+      if (base == null) return null;
+      try {
+        final snap = await _firestore.collection('users').doc(base.uid).get();
+        final d = snap.data();
+        return base.copyWith(
+          username: d?['username'] as String?,
+          phone: d?['phone'] as String? ?? base.phone,
+        );
+      } catch (_) {
+        return base;
+      }
+    });
+  }
 
   @override
   AppUser? get currentUser => _toAppUser(_auth.currentUser);
@@ -65,14 +98,46 @@ class FirebaseAuthRepository implements AuthRepository {
       throw AuthFailure(_message(e), e.code);
     } on GoogleSignInException catch (e) {
       throw AuthFailure(_googleMessage(e), e.code.name);
+    } on IdentifierFunctionException catch (e) {
+      throw AuthFailure(e.message, e.code);
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw AuthFailure(
+          'Firestore denied the username transaction. Verify your email, then sign out and back in before retrying.',
+          e.code,
+        );
+      }
+      if (e.code == 'unavailable') {
+        throw const AuthFailure('No internet connection. Check your network and retry.', 'network-request-failed');
+      }
+      throw AuthFailure('Could not save your username. Please try again.', e.code);
+    } on SocketException {
+      throw const AuthFailure('No internet connection. Check your network and retry.', 'network-request-failed');
     } catch (_) {
       throw const AuthFailure('Something went wrong. Please try again.');
     }
   }
 
+  AuthFailure _asFailure(Object error) {
+    if (error is AuthFailure) return error;
+    if (error is FirebaseAuthException) return AuthFailure(_message(error), error.code);
+    if (error is IdentifierFunctionException) return AuthFailure(error.message, error.code);
+    return const AuthFailure('Could not verify this mobile number. Please try again.');
+  }
+
   @override
   Future<AppUser> signUp({required String name, required String email, required String password}) =>
       _guard(() async {
+        if (name.trim().isEmpty) throw const AuthFailure('Full name is required.', 'invalid-name');
+        if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim())) {
+          throw const AuthFailure('Please enter a valid email address.', 'invalid-email');
+        }
+        if (password.length < 8 || !RegExp(r'[A-Z]').hasMatch(password) || !RegExp(r'\d').hasMatch(password)) {
+          throw const AuthFailure(
+            'Password must be at least 8 characters with one uppercase letter and one number.',
+            'weak-password',
+          );
+        }
         final cred = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
         final user = cred.user!;
         await user.updateDisplayName(name.trim());
@@ -87,8 +152,134 @@ class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<AppUser> signIn({required String email, required String password}) => _guard(() async {
-        final cred = await _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
+        final identifier = email.trim();
+        final isEmail = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(identifier);
+        final resolvedEmail = isEmail
+            ? identifier
+            : (await _identifierFunctions.call('resolveLoginIdentifier', {'identifier': identifier.toLowerCase()}))['email'] as String?;
+        if (resolvedEmail == null || resolvedEmail.isEmpty) {
+          throw AuthFailure(identifier.startsWith('+')
+              ? 'Mobile number not registered.'
+              : 'Username not found. Please check your details.', 'identifier-not-found');
+        }
+        final cred = await _auth.signInWithEmailAndPassword(email: resolvedEmail, password: password);
+        if (!cred.user!.emailVerified) {
+          throw const AuthFailure('Please verify your email before logging in.', 'email-not-verified');
+        }
         return _toAppUser(cred.user)!;
+      });
+
+  @override
+  Future<void> claimUsername(String username) => _guard(() async {
+        final user = _auth.currentUser;
+        if (user == null) throw const AuthFailure('Please sign in again.', 'no-user');
+        await user.reload();
+        if (!user.emailVerified) {
+          throw const AuthFailure('Please verify your email before choosing a username.', 'email-not-verified');
+        }
+        await user.getIdToken(true);
+        final email = user.email?.trim().toLowerCase();
+        if (email == null || email.isEmpty) {
+          throw const AuthFailure('Could not read your verified email. Sign in again and retry.', 'missing-email');
+        }
+        final normalized = username.trim().toLowerCase();
+        if (!RegExp(r'^[a-z0-9_.]{3,20}$').hasMatch(normalized)) {
+          throw const AuthFailure('Use 3–20 letters, numbers, dots, or underscores.', 'invalid-username');
+        }
+
+        final usernameRef = _firestore.collection('usernames').doc(normalized);
+        final profileRef = _firestore.collection('users').doc(user.uid);
+        await _firestore.runTransaction((transaction) async {
+          final usernameSnapshot = await transaction.get(usernameRef);
+          final profileSnapshot = await transaction.get(profileRef);
+          final existingUid = usernameSnapshot.data()?['uid'];
+          if (usernameSnapshot.exists && existingUid != user.uid) {
+            throw const AuthFailure('That username is already taken. Choose another.', 'username-taken');
+          }
+
+          final currentUsername = profileSnapshot.data()?['username'];
+          if (currentUsername is String && currentUsername.toLowerCase() != normalized) {
+            final oldUsernameRef = _firestore.collection('usernames').doc(currentUsername.toLowerCase());
+            final oldUsernameSnapshot = await transaction.get(oldUsernameRef);
+            if (oldUsernameSnapshot.data()?['uid'] == user.uid) {
+              transaction.delete(oldUsernameRef);
+            }
+          }
+
+          transaction.set(usernameRef, {
+            'uid': user.uid,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+          transaction.set(profileRef, {
+            'emailVerified': true,
+            if (!profileSnapshot.exists) ...{
+              'email': email,
+              'displayName': user.displayName?.trim().isNotEmpty == true
+                  ? user.displayName!.trim()
+                  : email.split('@').first,
+              'status': 'active',
+              'schemaVersion': 1,
+              'createdAt': FieldValue.serverTimestamp(),
+            },
+            'username': normalized,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        });
+      });
+
+  @override
+  Future<String?> beginPhoneVerification(String phoneNumber) async {
+    final user = _auth.currentUser;
+    if (user == null) throw const AuthFailure('Please sign in again.', 'no-user');
+    final completer = Completer<String?>();
+    Timer? codeSentTimer;
+    try {
+      await _auth.verifyPhoneNumber(
+        phoneNumber: phoneNumber,
+        verificationCompleted: (credential) async {
+          codeSentTimer?.cancel();
+          try {
+            await user.linkWithCredential(credential);
+            await _identifierFunctions.call('registerPhoneIdentifier', {}, idToken: await user.getIdToken(true));
+            if (!completer.isCompleted) completer.complete(null);
+          } catch (e) {
+            if (!completer.isCompleted) completer.completeError(_asFailure(e));
+          }
+        },
+        verificationFailed: (e) {
+          if (!completer.isCompleted) completer.completeError(AuthFailure(_message(e), e.code));
+        },
+        codeSent: (verificationId, _) {
+          codeSentTimer = Timer(const Duration(milliseconds: 500), () {
+            if (!completer.isCompleted) completer.complete(verificationId);
+          });
+        },
+        codeAutoRetrievalTimeout: (verificationId) {
+          codeSentTimer?.cancel();
+          if (!completer.isCompleted) completer.complete(verificationId);
+        },
+        timeout: const Duration(seconds: 60),
+      );
+      return await completer.future;
+    } on AuthFailure {
+      codeSentTimer?.cancel();
+      rethrow;
+    } on FirebaseAuthException catch (e) {
+      codeSentTimer?.cancel();
+      throw AuthFailure(_message(e), e.code);
+    } catch (e) {
+      codeSentTimer?.cancel();
+      throw _asFailure(e);
+    }
+  }
+
+  @override
+  Future<void> confirmPhoneVerification(String verificationId, String smsCode) => _guard(() async {
+        final user = _auth.currentUser;
+        if (user == null) throw const AuthFailure('Please sign in again.', 'no-user');
+        final credential = PhoneAuthProvider.credential(verificationId: verificationId, smsCode: smsCode);
+        await user.linkWithCredential(credential);
+        await _identifierFunctions.call('registerPhoneIdentifier', {}, idToken: await user.getIdToken(true));
       });
 
   @override
@@ -146,11 +337,14 @@ class FirebaseAuthRepository implements AuthRepository {
       });
 
   String _message(FirebaseAuthException e) => switch (e.code) {
-        'invalid-email' => 'That email address looks invalid.',
-        'user-disabled' => 'This account has been disabled. Contact support.',
-        'user-not-found' || 'wrong-password' || 'invalid-credential' => 'Incorrect email or password.',
-        'email-already-in-use' => 'An account already exists for this email. Try signing in.',
-        'weak-password' => 'Choose a stronger password (8+ characters).',
+        'invalid-email' => 'Please enter a valid email address.',
+        'user-disabled' => 'Your account has been suspended.',
+        'user-not-found' => 'Account not found. Please check your details or sign up.',
+        'wrong-password' || 'invalid-credential' => 'Incorrect password. Try again or reset your password.',
+        'email-already-in-use' => 'Email already registered. Try logging in.',
+        'weak-password' => 'Password must be at least 8 characters with one uppercase letter and one number.',
+        'invalid-verification-code' || 'session-expired' => 'Verification code is invalid or expired. Request a new code.',
+        'credential-already-in-use' || 'phone-number-already-exists' => 'This mobile number is already linked to another account.',
         'too-many-requests' => 'Too many attempts. Please wait a moment and try again.',
         'network-request-failed' => 'No internet connection. Check your network and retry.',
         'operation-not-allowed' => 'This sign-in method is not enabled yet.',

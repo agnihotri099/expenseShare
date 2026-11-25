@@ -91,11 +91,26 @@ final friendsProvider = Provider<AsyncValue<List<Person>>>((ref) {
   final myUid = ref.watch(currentUserProvider)?.uid;
   if (myUid == null) return const AsyncValue.data([]);
   final pairwise = balanceService.pairwiseBalances(myUid, expenses.value!, settlements.value!);
-  // Only include docs with status='active' so pending invites and unaccepted
-  // requests don't appear in the friends/balance list.
-  final list = friendships.value!
-      .where((f) => f.isActive)
-      .map((f) => Person(f.otherId, f.friendName, f.friendEmail, pairwise[f.otherId] ?? 0))
+  // Each accepted friendship has one active document owned by each user.
+  // The other user's mirror is also visible through memberUids, so only use
+  // this user's document to avoid rendering the same friend twice.
+  final byFriendUid = <String, FriendshipDoc>{};
+  for (final friendship in friendships.value!) {
+    final friendUid = friendship.friendUid;
+    if (!friendship.isActive ||
+        friendship.ownerUid != myUid ||
+        friendUid == null) {
+      continue;
+    }
+    byFriendUid.putIfAbsent(friendUid, () => friendship);
+  }
+  final list = byFriendUid.entries
+      .map((entry) => Person(
+            entry.key,
+            entry.value.friendName,
+            entry.value.friendEmail,
+            pairwise[entry.key] ?? 0,
+          ))
       .toList()
     ..sort((a, b) => a.name.compareTo(b.name));
   return AsyncValue.data(list);
@@ -193,22 +208,29 @@ final groupMemberBalancesProvider = Provider.family<AsyncValue<Map<String, doubl
 /// Notifications in the UI shape existing screens render.
 final notificationsUiProvider = Provider<AsyncValue<List<AppNotification>>>((ref) {
   final raw = ref.watch(rawNotificationsProvider);
-  return raw.whenData(
-    (list) => list
-        .map((n) => AppNotification(
-              n.id,
-              n.title,
-              n.body,
-              formatRelativeTime(n.createdAt),
-              n.type,
-              !n.read,
-              requestId: n.requestId,
-              actorUid: n.actorUid,
-              actorName: n.actorName,
-              actorEmail: n.actorEmail,
-            ))
-        .toList(),
-  );
+  return raw.whenData((list) {
+    final visibleFriendRequests = <String>{};
+    return list.where((notification) {
+        if (notification.type != 'friend_request') return true;
+        // Collapse legacy duplicate request notifications (which had no
+        // requestId) and retries for the same request into one visible item.
+        final key = notification.requestId != null
+            ? 'request:${notification.requestId}'
+            : 'actor:${notification.actorUid ?? notification.id}';
+        return visibleFriendRequests.add(key);
+      }).map((n) => AppNotification(
+            n.id,
+            n.title,
+            n.body,
+            formatRelativeTime(n.createdAt),
+            n.type,
+            !n.read,
+            requestId: n.requestId,
+            actorUid: n.actorUid,
+            actorName: n.actorName,
+            actorEmail: n.actorEmail,
+          )).toList();
+  });
 });
 
 /// Dashboard-level totals derived from the friends list.

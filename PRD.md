@@ -425,7 +425,7 @@ Oscar manages finances at work and brings that mindset home. He's very particula
 **Definition:** Standard user of the application, can create personal account and manage own expenses.
 
 **Permissions:**
-- Create personal account with email/phone
+- Create a personal account with a verified email; add a unique username and optionally link a verified mobile number during onboarding
 - Add friends to friend list
 - Create expenses with friends
 - View personal dashboard and balances
@@ -533,76 +533,99 @@ Functional requirements are organized by module and assigned unique IDs for trac
 **Priority:** P0 (MVP)
 
 **Requirement:**
-Users must be able to create an account using email address and password.
+Users must be able to create an account with a full name, email address, password, and password confirmation. Email is the primary account credential and must be unique. An account must be email-verified before the user can access the application. After verification, the user is directed to onboarding, where they set a unique username and may link a mobile number after verifying it through OTP. Username and verified mobile number become alternative login identifiers.
 
 **Positive Scenario:**
-1. User taps "Sign Up"
-2. Enters email address and password (min 8 characters, 1 uppercase, 1 number)
-3. Receives verification email within 2 seconds
-4. Clicks email link
-5. Account created, automatically logged in
-6. Sees onboarding screen
+1. User taps "Create Account".
+2. Enters full name, email address, password, and confirm password.
+3. System validates all fields and confirms the passwords match.
+4. System checks that the email is not already registered and creates the account in Firebase Authentication.
+5. System sends a verification email.
+6. User clicks the verification link.
+7. The verified user is redirected to onboarding.
+8. During onboarding, the user chooses a unique username and may link a mobile number after completing OTP verification.
 
 **Negative Scenarios:**
-- Email already registered → Show error "Email already registered. Try logging in."
-- Weak password → Show error "Password must be 8+ characters with uppercase and number"
-- Invalid email format → Show error "Please enter a valid email"
-- Verification email not received → Show "Resend Email" button
+- Email already registered → Show "Email already registered. Try logging in."
+- Weak password → Show "Password must be at least 8 characters with one uppercase letter and one number."
+- Invalid email → Show "Please enter a valid email address."
+- Password mismatch → Show "Passwords do not match."
+- Verification email not received → Offer a "Resend Verification Email" button.
+- Username already in use → Ask the user to choose another username.
+- Mobile OTP is invalid or expired → Do not link the number and allow the user to request another OTP.
 
 **Validation:**
-- Email is unique in system
-- Email format validation (RFC 5322)
-- Password meets complexity requirements
-- Email verification email arrives within 2 seconds
+- Full name cannot be empty.
+- Email format must be valid and email must be unique.
+- Password must contain at least 8 characters, one uppercase letter, and one number.
+- Confirm password must match password.
+- Username must be unique.
+- Mobile number must be verified through OTP before it is linked; a verified number can only be linked to one account.
+- Email verification is required before account access.
 
 **Edge Cases:**
-- Email provider bounces verification email (allow up to 3 resend attempts)
-- User registers, closes app, comes back (should still need to verify email)
-- Multiple signup attempts same email (use rate limiting, allow 3 per hour)
+- Verification email is delayed or not received; allow resend with rate limiting.
+- User registers, closes the app, and returns; account remains pending until email verification.
+- Repeated registration attempts for the same email are rate-limited.
+- Username or mobile number is already mapped to another account; reject the duplicate.
 
 **Acceptance Criteria:**
-- ✓ User account created in Firebase Authentication
-- ✓ Verification email sent via SendGrid or similar
-- ✓ User only gets account access after email verification
-- ✓ Error messages are clear and actionable
+- ✓ User account is created in Firebase Authentication.
+- ✓ Firebase sends an email verification link and unverified accounts cannot access the application.
+- ✓ Successful verification routes the user to onboarding.
+- ✓ User can set a unique username and link a mobile number only after OTP verification.
+- ✓ Registration validation and error messages match the requirements above.
 
 ---
 
-#### AUTH-002: User Login via Email
+#### AUTH-002: User Login via Email, Username, or Mobile Number
 **Type:** Core Feature  
 **Priority:** P0 (MVP)
 
 **Requirement:**
-Users must be able to log in using registered email and password.
+Users must be able to log in with a single identifier field accepting a registered email address, username, or verified mobile number, together with the account password. Username and mobile number must resolve uniquely to an account. Authentication is handled securely through Firebase; email verification and active account status are required before access is granted.
 
 **Positive Scenario:**
-1. User taps "Login"
-2. Enters email and password
-3. System validates credentials against Firebase
-4. User logs in, authentication token stored
-5. User sees dashboard
+1. User opens the Login screen.
+2. Enters an email address, username, or mobile number in the identifier field and enters a password.
+3. System identifies the identifier type and resolves it to the account's Firebase email credential where needed.
+4. Firebase validates the credentials; the system confirms that the email is verified and the account is active.
+5. The authentication session is securely persisted and the user is redirected to the dashboard.
 
 **Negative Scenarios:**
-- Email not found → Show error "Email not found. Please sign up."
-- Incorrect password → Show error "Incorrect password. Try again or reset password."
-- Account disabled → Show error "Account has been suspended."
-- Too many failed attempts → Lock account for 15 minutes
+- Email not found → Show "Account not found. Please check your details or sign up."
+- Username not found → Show "Username not found. Please check your details."
+- Mobile number not registered → Show "Mobile number not registered."
+- Incorrect password → Show "Incorrect password. Try again or reset your password."
+- Email not verified → Show "Please verify your email before logging in."
+- Account suspended → Show "Your account has been suspended."
+- Too many failed attempts → Temporarily restrict attempts and show an appropriate message.
 
 **Validation:**
-- Email exists and verified
-- Password matches hash in database
-- Account is active (not suspended)
+- Accept email, username, or mobile number in the same identifier field.
+- Username must uniquely identify one account.
+- A mobile number must be verified and uniquely linked to one account.
+- Email must be verified, password must match, and account must be active.
+- Failed login attempts must be rate-limited.
 
 **Edge Cases:**
-- User tries to login while offline (cache last session, allow offline mode)
-- User forgets password (show "Forgot Password" flow)
-- Login from multiple devices simultaneously (allow, track sessions)
+- User is offline → Show a network error and retain an existing valid session where supported.
+- User forgets password → Provide the Forgot Password flow.
+- Multiple devices sign in → Allow simultaneous sessions.
+- Username or mobile number changes → Require uniqueness and verification of the new identifier before using it for login.
+- Multiple accounts attempt to use the same mobile number → Prevent duplicate linking.
 
 **Acceptance Criteria:**
-- ✓ Successful login stores secure authentication token
-- ✓ Failed logins tracked and account locked after 5 attempts
-- ✓ Session persists across app restart
-- ✓ Logout clears authentication token
+- ✓ Email, username, and verified mobile number work through the same login screen.
+- ✓ Authentication is handled securely through Firebase.
+- ✓ Email-unverified and suspended accounts cannot access the application.
+- ✓ Failed login attempts are rate-limited.
+- ✓ Session persists across app restarts and logout securely clears the authentication session.
+
+**Login Screen UI:**
+- Identifier field placeholder: "Email, Username or Mobile Number".
+- Password field includes a show/hide option.
+- Provide a Forgot Password link, Login button, and Create Account navigation link.
 
 ---
 
@@ -3010,16 +3033,19 @@ Features must meet these acceptance criteria to be considered complete:
 
 ### Authentication Service
 - **Service:** Firebase Authentication
-- **Methods:** Email/password, Google, Facebook (social login)
+- **Methods:** Email/password for primary account authentication; Firebase Phone Authentication for mobile-number OTP verification; Google and Facebook social login (P1)
 - **Features:**
   - Email verification
   - Password reset
   - Session management
   - 2FA via email OTP
+  - Verified mobile-number OTP for linking a unique alternative login identifier
+  - Secure username/mobile-number-to-account lookup for the unified login field
 
 **Configuration:**
 ```
 - Enable email/password provider
+- Enable phone authentication for OTP verification
 - Enable Google provider
 - Enable Facebook provider
 - Configure custom claims for user roles
@@ -3028,7 +3054,8 @@ Features must meet these acceptance criteria to be considered complete:
 ### Realtime Database / Firestore
 - **Service:** Cloud Firestore (preferred over Realtime Database)
 - **Collections:**
-  - `users/` - User profiles and settings
+  - `users/` - User profiles and settings, including unique username and verification state
+  - Private identifier mappings - Unique username and verified mobile number to Firebase user ID; clients must not be able to enumerate mappings or read another user's email through lookup
   - `friends/` - Friendship relationships
   - `expenses/` - Expense records
   - `groups/` - Group records
@@ -3111,7 +3138,7 @@ match /groups/{groupId} {
 ### In Scope for MVP (P0 Features)
 
 **Modules to Implement:**
-1. Authentication (email/password, password reset, basic session)
+1. Authentication (email/password registration and verification, login by email/username/verified mobile number, password reset, persistent session)
 2. User Profiles (basic profile data, avatar)
 3. Friends (add by email, view friend list, remove)
 4. Expenses (create basic expense, equal split, edit, delete, view)

@@ -4,6 +4,10 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function emailVerified() { return signedIn() && request.auth.token.email_verified == true; }
+    function validUsername(value) {
+      return value is string && value.matches('^[a-z0-9_.]{3,20}$');
+    }
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -19,16 +23,47 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'email', 'emailVerified', 'displayName', 'photoUrl', 'phone',
           'defaultCurrency', 'locale', 'timezone', 'notificationPrefs',
-          'status', 'schemaVersion', 'createdAt', 'updatedAt'])
+          'status', 'schemaVersion', 'createdAt', 'updatedAt', 'username'])
         && request.resource.data.email == request.auth.token.email.lower()
         && request.resource.data.status == 'active'
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && (!('username' in request.resource.data)
+            || (emailVerified()
+                && validUsername(request.resource.data.username)
+                && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid));
       allow update: if isSelf(uid)
         && onlyChanges(['displayName', 'phone', 'photoUrl', 'defaultCurrency', 'locale',
-                        'timezone', 'notificationPrefs', 'emailVerified', 'updatedAt'])
+                        'timezone', 'notificationPrefs', 'emailVerified', 'username', 'updatedAt'])
+        && (!('username' in request.resource.data.diff(resource.data).affectedKeys())
+            || (emailVerified()
+                && validUsername(request.resource.data.username)
+                && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid))
         && (!('emailVerified' in request.resource.data.diff(resource.data).affectedKeys())
             || request.resource.data.emailVerified == request.auth.token.email_verified);
       allow delete: if false;
+    }
+
+    // Username documents reserve a normalized username for one verified user.
+    // Reads require authentication; registration and ownership changes are atomic
+    // with the corresponding users/{uid}.username update.
+    match /usernames/{username} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if emailVerified()
+        && validUsername(username)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
+      allow update: if emailVerified()
+        && validUsername(username)
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
+      allow delete: if isSelf(resource.data.uid)
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username != username;
     }
 
     match /friendships/{id} {

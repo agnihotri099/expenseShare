@@ -12,7 +12,6 @@ import '../screens/expense_screens.dart';
 import '../screens/money_screens.dart';
 import '../screens/activity_screens.dart';
 import '../screens/account_screens.dart';
-
 class Routes {
   static const splash = '/splash';
   static const onboarding = '/onboarding';
@@ -36,6 +35,7 @@ class Routes {
   static const settings = '/settings';
   static const currency = '/currency';
   static const reports = '/reports';
+  static const editProfile = '/edit-profile';
 
   static final Map<String, WidgetBuilder> table = {
     splash: (_) => const SplashScreen(),
@@ -60,12 +60,13 @@ class Routes {
     settings: (_) => const SettingsScreen(),
     currency: (_) => const CurrencySettingsScreen(),
     reports: (_) => const ReportsScreen(),
+    editProfile: (_) => const EditProfileScreen(),
   };
 
   /// Routes an authenticated (or unauthenticated) user to the correct screen.
   /// - null  → login
   /// - unverified email → verify-email
-  /// - otherwise → home
+  /// - verified user → app dashboard; profile details are optional after sign-up
   static String forUser(AppUser? user) {
     if (user == null) return login;
     return user.needsVerification ? verifyEmail : home;

@@ -36,16 +36,32 @@ class AuthController extends Notifier<AuthUiState> {
 
   AuthRepository get _auth => ref.read(authRepositoryProvider);
 
-  Future<AuthResult> _run(AuthAction action, Future<AppUser?> Function() body, {bool syncProfile = false}) async {
+  Future<AuthResult> _run(AuthAction action, Future<AppUser?> Function() body,
+      {bool syncProfile = false, bool requireActiveAccount = false}) async {
     if (state.isBusy) return const AuthResult(cancelled: true);
     state = AuthUiState(action);
     try {
       final user = await body();
       if (user == null) return const AuthResult(cancelled: true);
-      if (syncProfile) await _syncProfile(user);
+      if (syncProfile) {
+        await _syncProfile(user);
+        if (requireActiveAccount) {
+          final profiles = ref.read(userProfileRepositoryProvider);
+          if (profiles is OnboardingProfileRepository) {
+            final onboardingProfiles = profiles as OnboardingProfileRepository;
+            final active = await onboardingProfiles.isAccountActive(user.uid);
+            if (!active) {
+              await _auth.signOut();
+              return const AuthResult(error: 'Your account has been suspended.');
+            }
+          }
+        }
+      }
       return AuthResult(user: user);
     } on AuthFailure catch (e) {
       return AuthResult(error: e.message);
+    } catch (_) {
+      return const AuthResult(error: 'Could not check your account status. Check your connection and try again.');
     } finally {
       state = const AuthUiState();
     }
@@ -77,9 +93,9 @@ class AuthController extends Notifier<AuthUiState> {
       syncProfile: true);
 
   Future<AuthResult> signIn(String email, String password) =>
-      _run(AuthAction.signIn, () => _auth.signIn(email: email, password: password), syncProfile: true);
+      _run(AuthAction.signIn, () => _auth.signIn(email: email, password: password), syncProfile: true, requireActiveAccount: true);
 
-  Future<AuthResult> signInWithGoogle() => _run(AuthAction.google, _auth.signInWithGoogle, syncProfile: true);
+  Future<AuthResult> signInWithGoogle() => _run(AuthAction.google, _auth.signInWithGoogle, syncProfile: true, requireActiveAccount: true);
 
   Future<AuthResult> sendPasswordReset(String email) =>
       _runVoid(AuthAction.reset, () => _auth.sendPasswordReset(email));

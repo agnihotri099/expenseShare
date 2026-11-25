@@ -108,7 +108,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             ),
             const SizedBox(height: 12),
             SecondaryButton(
-              label: _cooldown > 0 ? 'Resend in ${_cooldown}s' : 'Resend email',
+              label: _cooldown > 0 ? 'Resend in ${_cooldown}s' : 'Resend Verification Email',
               onPressed: (_cooldown > 0 || busy.isBusy) ? null : _resend,
             ),
             const SizedBox(height: 20),

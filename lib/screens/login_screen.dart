@@ -75,12 +75,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(
                 children: [
                   AppTextField(
-                    label: 'Email',
-                    hint: 'you@example.com',
+                    label: 'Email, username or mobile number',
+                    hint: 'Email, Username or Mobile Number',
                     controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    prefixIcon: Icons.mail_outline_rounded,
-                    validator: Validators.email,
+                    keyboardType: TextInputType.text,
+                    prefixIcon: Icons.person_outline_rounded,
+                    validator: (value) {
+                      final identifier = value?.trim() ?? '';
+                      if (identifier.isEmpty) return 'Enter your email, username, or mobile number';
+                      if (identifier.contains('@')) return Validators.email(identifier);
+                      if (identifier.startsWith('+') && !RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(identifier)) {
+                        return 'Enter a valid mobile number with country code';
+                      }
+                      if (!identifier.startsWith('+') && !RegExp(r'^[a-zA-Z0-9_.]{3,20}$').hasMatch(identifier)) {
+                        return 'Enter a valid username';
+                      }
+                      return null;
+                    },
                   ),
                   const SizedBox(height: 18),
                   AppTextField(
@@ -134,7 +145,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             const SizedBox(height: 12),
             PrimaryButton(
-              label: 'Sign in',
+              label: 'Login',
               loading: busy.busy == AuthAction.signIn,
               onPressed: busy.isBusy ? null : _submit,
             ),
@@ -164,7 +175,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   GestureDetector(
                     onTap: () => Navigator.pushNamed(context, Routes.signup),
                     child: const Text(
-                      'Sign up',
+                      'Create Account',
                       style: TextStyle(
                         color: AppColors.primary,
                         fontWeight: FontWeight.w800,

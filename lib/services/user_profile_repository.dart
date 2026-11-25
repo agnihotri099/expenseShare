@@ -7,12 +7,30 @@ abstract class UserProfileRepository {
   Future<void> ensureProfile(AppUser user);
 }
 
+abstract interface class OnboardingProfileRepository {
+  Future<bool> hasUsername(String uid);
+  Future<bool> isAccountActive(String uid);
+}
+
 /// Stores profile data only; credentials never leave Firebase Authentication.
-class FirestoreUserProfileRepository implements UserProfileRepository {
+class FirestoreUserProfileRepository implements UserProfileRepository, OnboardingProfileRepository {
   FirestoreUserProfileRepository({FirebaseFirestore? firestore})
       : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
+
+  @override
+  Future<bool> hasUsername(String uid) async {
+    final snapshot = await _db.collection('users').doc(uid).get();
+    final username = snapshot.data()?['username'];
+    return username is String && username.isNotEmpty;
+  }
+
+  @override
+  Future<bool> isAccountActive(String uid) async {
+    final snapshot = await _db.collection('users').doc(uid).get();
+    return snapshot.data()?['status'] != 'suspended';
+  }
 
   @override
   Future<void> ensureProfile(AppUser user) async {

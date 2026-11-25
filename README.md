@@ -1,17 +1,27 @@
-# hello_world
+# ExpenseShare
 
-A new Flutter project.
+Flutter expense-sharing application backed by Firebase.
 
-## Getting Started
+## Auth identifiers
 
-This project is a starting point for a Flutter application.
+Username selection during onboarding uses a Firestore transaction and works on the Spark plan. Deploy the Firestore rules before using it:
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+firebase deploy --only firestore:rules
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Email/password sign-up and login work directly through Firebase Authentication. Username or phone number login needs the callable functions in `functions/`, because resolving those private identifiers to Firebase Auth accounts must happen on a trusted server. Deploy the functions before using those login methods:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+npm --prefix functions install
+firebase deploy --only functions
+```
+
+Cloud Functions deployment requires the Firebase project to use the Blaze plan. Phone OTP linking also requires enabling **Phone** as a Firebase Authentication provider.
+
+## Run the app
+
+```sh
+flutter pub get
+flutter run
+```

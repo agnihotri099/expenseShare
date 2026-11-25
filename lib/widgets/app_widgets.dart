@@ -495,12 +495,13 @@ class Validators {
       (v == null || v.trim().isEmpty) ? '$field is required' : null;
   static String? email(String? v) {
     if (v == null || v.trim().isEmpty) return 'Email is required';
-    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim()) ? null : 'Enter a valid email';
+    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim()) ? null : 'Please enter a valid email address.';
   }
   static String? password(String? v) {
     if (v == null || v.isEmpty) return 'Password is required';
-    if (v.length < 8) return 'Use at least 8 characters';
-    if (!RegExp(r'[A-Z]').hasMatch(v) || !RegExp(r'\d').hasMatch(v)) return 'Include an uppercase letter and a number';
+    if (v.length < 8 || !RegExp(r'[A-Z]').hasMatch(v) || !RegExp(r'\d').hasMatch(v)) {
+      return 'Password must be at least 8 characters with one uppercase letter and one number.';
+    }
     return null;
   }
   static String? amount(String? v) {

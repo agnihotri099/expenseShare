@@ -127,7 +127,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     controller: _confirm,
                     obscure: _obscure,
                     prefixIcon: Icons.lock_outline_rounded,
-                    validator: (v) => v != _password.text ? 'Passwords do not match' : null,
+                    validator: (v) => v != _password.text ? 'Passwords do not match.' : null,
                   ),
                 ],
               ),

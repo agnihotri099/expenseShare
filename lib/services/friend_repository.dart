@@ -27,6 +27,13 @@ class FriendRepository {
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('friendships');
 
+  /// Stable ID shared by both directions of a pair, so concurrent or repeated
+  /// sends cannot create multiple request documents.
+  static String requestDocumentId(String firstUid, String secondUid) {
+    final pair = [firstUid, secondUid]..sort();
+    return 'request_${pair[0].length}_${pair[0]}_${pair[1]}';
+  }
+
   // ── Streams ────────────────────────────────────────────────────────────────
 
   /// All friendship docs where this user appears (active + pending + requested).
@@ -131,16 +138,25 @@ class FriendRepository {
       return FriendRequestResult.alreadyExists;
     }
 
-    // Write the request doc (visible to both via memberUids).
-    await _col.add({
-      'ownerUid': senderUid,
-      'friendUid': recipientUid,
-      'friendName': recipientName,
-      'friendEmail': norm,
-      'status': 'requested',
-      'memberUids': [senderUid, recipientUid],
-      'createdAt': FieldValue.serverTimestamp(),
+    // A deterministic ID plus transaction makes the request idempotent even
+    // when both clients submit at nearly the same time.
+    final requestRef = _col.doc(requestDocumentId(senderUid, recipientUid));
+    final created = await _db.runTransaction<bool>((transaction) async {
+      final existing = await transaction.get(requestRef);
+      if (existing.exists) return false;
+      transaction.set(requestRef, {
+        'ownerUid': senderUid,
+        'friendUid': recipientUid,
+        'friendName': recipientName,
+        'friendEmail': norm,
+        'status': 'requested',
+        'memberUids': [senderUid, recipientUid],
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      return true;
     });
+
+    if (!created) return FriendRequestResult.alreadyExists;
 
     return FriendRequestResult.sent;
   }
