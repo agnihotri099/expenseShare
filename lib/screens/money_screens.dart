@@ -1,0 +1,278 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/routes.dart';
+import '../core/theme.dart';
+import '../models/models.dart';
+import '../providers/auth_providers.dart';
+import '../providers/data_providers.dart';
+import '../widgets/app_widgets.dart';
+
+class BalancesScreen extends ConsumerStatefulWidget {
+  const BalancesScreen({super.key});
+
+  @override
+  ConsumerState<BalancesScreen> createState() => _BalancesScreenState();
+}
+
+class _BalancesScreenState extends ConsumerState<BalancesScreen> {
+  String _filter = 'All';
+
+  @override
+  Widget build(BuildContext context) {
+    final friendsAsync = ref.watch(friendsProvider);
+    return Scaffold(
+      appBar: const ScreenBar('Balances'),
+      body: friendsAsync.when(
+        loading: () => const SkeletonList(count: 6),
+        error: (e, _) => StateMessage(
+          icon: Icons.error_outline_rounded,
+          title: "Couldn't load balances",
+          message: '$e',
+          color: AppColors.danger,
+        ),
+        data: (friends) {
+          final owe = friends.where((f) => f.balance < 0).fold<double>(0, (a, f) => a + f.balance.abs());
+          final owed = friends.where((f) => f.balance > 0).fold<double>(0, (a, f) => a + f.balance);
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Row(
+                  children: [
+                    Expanded(child: _summary('You owe', owe, AppColors.danger)),
+                    const SizedBox(width: 12),
+                    Expanded(child: _summary('You are owed', owed, AppColors.success)),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final f in ['All', 'You owe', 'Owed to you'])
+                        ChoiceChip(
+                          label: Text(f),
+                          selected: _filter == f,
+                          onSelected: (_) => setState(() => _filter = f),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: () {
+                  if (friends.isEmpty || friends.every((p) => p.balance == 0)) {
+                    return const StateMessage(
+                      icon: Icons.verified_rounded,
+                      title: 'All settled up',
+                      message: 'Nobody owes anything right now.',
+                      color: AppColors.success,
+                    );
+                  }
+                  final list = friends.where((p) => switch (_filter) {
+                    'You owe' => p.balance < 0,
+                    'Owed to you' => p.balance > 0,
+                    _ => true,
+                  }).toList();
+                  if (list.isEmpty) {
+                    return const StateMessage(
+                      icon: Icons.filter_alt_off_rounded,
+                      title: 'Nothing here',
+                      message: 'No balances match this filter.',
+                    );
+                  }
+                  return ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                    itemCount: list.length,
+                    itemBuilder: (_, i) => ListRow(
+                      leading: AppAvatar(name: list[i].name),
+                      title: list[i].name,
+                      subtitle: list[i].balance == 0 ? 'Settled' : 'Tap to settle up',
+                      trailing: BalanceText(list[i].balance),
+                      onTap: () => Navigator.pushNamed(
+                        context,
+                        Routes.settleUp,
+                        arguments: list[i],
+                      ),
+                    ),
+                  );
+                }(),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _summary(String label, double v, Color c) => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: AppText.caption),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            money(v),
+            style: TextStyle(color: c, fontSize: 24, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class SettleUpScreen extends ConsumerStatefulWidget {
+  const SettleUpScreen({super.key});
+
+  @override
+  ConsumerState<SettleUpScreen> createState() => _SettleUpScreenState();
+}
+
+class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
+  final _amount = TextEditingController();
+  String _method = 'Cash';
+  bool _loading = false;
+  Person? _person;
+  String? _error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_person == null) {
+      _person = ModalRoute.of(context)?.settings.arguments as Person?;
+      if (_person != null) {
+        _amount.text = _person!.balance.abs().toStringAsFixed(2);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    final p = _person;
+    if (p == null) return;
+    final v = double.tryParse(_amount.text);
+    if (p.balance == 0) {
+      setState(() => _error = 'You are already settled up with ${p.name}');
+      return;
+    }
+    if (v == null || v <= 0) {
+      setState(() => _error = 'Enter a valid amount');
+      return;
+    }
+    if (v > p.balance.abs() + 0.001) {
+      setState(() => _error = 'Amount exceeds outstanding balance of ${money(p.balance)}');
+      return;
+    }
+    setState(() {
+      _error = null;
+      _loading = true;
+    });
+    await Future.delayed(const Duration(seconds: 1));
+    if (!mounted) return;
+    showToast(context, 'Recorded ${money(v)} with ${p.name}');
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final friendsAsync = ref.watch(friendsProvider);
+    final p = _person ??
+        friendsAsync.value?.firstWhere(
+          (f) => f.balance != 0,
+          orElse: () => const Person('', 'Unknown', '', 0),
+        );
+    if (p == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final youPay = p.balance < 0;
+    final me = ref.watch(currentUserProvider);
+    final myName = me?.displayName ?? 'You';
+    return Scaffold(
+      appBar: const ScreenBar('Settle up'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+        children: [
+          AppCard(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AppAvatar(name: youPay ? myName : p.name, size: 56),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: Icon(Icons.arrow_forward_rounded, color: AppColors.primary),
+                    ),
+                    AppAvatar(name: youPay ? p.name : myName, size: 56),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  p.balance == 0
+                      ? 'You are settled up with ${p.name}'
+                      : (youPay ? 'You pay ${p.name}' : '${p.name} pays you'),
+                  style: AppText.title,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                Text('Outstanding ${money(p.balance)}', style: AppText.muted),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          AppTextField(
+            label: 'Amount (partial payments allowed)',
+            controller: _amount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            prefixIcon: Icons.attach_money_rounded,
+            validator: Validators.amount,
+            onChanged: (_) => setState(() => _error = null),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _error!,
+                style: AppText.caption.copyWith(color: AppColors.danger),
+              ),
+            ),
+          const SizedBox(height: 20),
+          const Text('Payment method', style: AppText.label),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in ['Cash', 'UPI', 'Bank transfer', 'PayPal'])
+                ChoiceChip(
+                  label: Text(m),
+                  selected: _method == m,
+                  onSelected: (_) => setState(() => _method = m),
+                ),
+            ],
+          ),
+          const SizedBox(height: 28),
+          PrimaryButton(
+            label: 'Record payment',
+            icon: Icons.check_circle_outline_rounded,
+            loading: _loading,
+            onPressed: _confirm,
+          ),
+        ],
+      ),
+    );
+  }
+}

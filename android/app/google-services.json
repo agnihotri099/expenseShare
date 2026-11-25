@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "893176722174",
+    "project_id": "splitwise-81abe",
+    "storage_bucket": "splitwise-81abe.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:893176722174:android:ada4389be8b514c92d6baf",
+        "android_client_info": {
+          "package_name": "com.rishabh.expenseshare"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "893176722174-u2t1c00m2eruo5aq7skkj3h9pu017l87.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rishabh.expenseshare",
+            "certificate_hash": "0ed33630bb4ae3a4ac39d83e8654a991e4a700bb"
+          }
+        },
+        {
+          "client_id": "893176722174-830nm241vqj4n354q7qv9cepklbbq0js.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDGLLG2Scd7b41KGFW9n0gBxVMwxW2YINs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "893176722174-830nm241vqj4n354q7qv9cepklbbq0js.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
