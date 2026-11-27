@@ -7,6 +7,8 @@ import '../core/theme.dart';
 import '../core/constants.dart';
 import '../services/auth_repository.dart';
 import '../widgets/app_widgets.dart';
+import '../widgets/phone_link_section.dart';
+import '../providers/currency_provider.dart';
 
 class ProfileTab extends ConsumerWidget {
   const ProfileTab({super.key});
@@ -173,14 +175,14 @@ class _InfoChip extends StatelessWidget {
   );
 }
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _push = true;
   bool _email = false;
   bool _reminders = true;
@@ -214,6 +216,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Google-registered accounts have no local password to create or change.
+    final googleOnly = ref.watch(currentUserProvider)?.isGoogleOnly ?? false;
     return Scaffold(
       appBar: const ScreenBar('Settings'),
       body: ListView(
@@ -261,11 +265,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _biometric,
               (v) => setState(() => _biometric = v),
             ),
-            ListTile(
-              title: const Text('Change password', style: AppText.body),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.pushNamed(context, Routes.forgot),
-            ),
+            if (googleOnly)
+              const ListTile(
+                leading: Icon(Icons.g_mobiledata_rounded, size: 28),
+                title: Text('Signed in with Google', style: AppText.body),
+                subtitle: Text(
+                  'Your password is managed by your Google account.',
+                  style: AppText.caption,
+                ),
+              )
+            else
+              ListTile(
+                title: const Text('Change password', style: AppText.body),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.pushNamed(context, Routes.forgot),
+              ),
           ]),
           _group('ACCOUNT', [
             ListTile(
@@ -306,15 +320,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class CurrencySettingsScreen extends StatefulWidget {
+class CurrencySettingsScreen extends ConsumerStatefulWidget {
   const CurrencySettingsScreen({super.key});
 
   @override
-  State<CurrencySettingsScreen> createState() => _CurrencySettingsScreenState();
+  ConsumerState<CurrencySettingsScreen> createState() => _CurrencySettingsScreenState();
 }
 
-class _CurrencySettingsScreenState extends State<CurrencySettingsScreen> {
-  String _primary = 'USD';
+class _CurrencySettingsScreenState extends ConsumerState<CurrencySettingsScreen> {
+  late String _primary = ref.read(currencyProvider).code;
+  bool _saving = false;
   bool _multi = true;
   bool _auto = true;
 
@@ -368,10 +383,21 @@ class _CurrencySettingsScreenState extends State<CurrencySettingsScreen> {
           const SizedBox(height: 16),
           PrimaryButton(
             label: 'Save',
-            onPressed: () {
-              showToast(context, 'Primary currency set to $_primary');
-              Navigator.pop(context);
-            },
+            loading: _saving,
+            onPressed: _saving
+                ? null
+                : () async {
+                    setState(() => _saving = true);
+                    final ok = await ref.read(currencyProvider.notifier).setCurrency(_primary);
+                    if (!mounted) return;
+                    setState(() => _saving = false);
+                    if (!ok) {
+                      showToast(context, 'Could not save your currency. Try again.', error: true);
+                      return;
+                    }
+                    showToast(context, 'Primary currency set to $_primary');
+                    Navigator.pop(context);
+                  },
           ),
         ],
       ),
@@ -383,8 +409,7 @@ class _CurrencySettingsScreenState extends State<CurrencySettingsScreen> {
 //
 // Lets the signed-in user:
 //   • Change their username  (calls claimUsername → Firestore transaction)
-//   • Link / change a verified mobile number via SMS OTP
-//     (calls beginPhoneVerification → confirmPhoneVerification)
+//   • Link / change a verified mobile number via SMS OTP (PhoneLinkSection)
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -396,73 +421,39 @@ class EditProfileScreen extends ConsumerStatefulWidget {
 class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _username;
-  late final TextEditingController _phone;
-  final _code = TextEditingController();
-
-  String? _verificationId; // non-null once OTP is sent
   bool _busy = false;
-  bool _otpSent = false;
+  bool _phoneBusy = false;
 
   @override
   void initState() {
     super.initState();
-    final user = ref.read(currentUserProvider);
-    _username = TextEditingController(text: user?.username ?? '');
-    _phone = TextEditingController(text: user?.phone ?? '');
+    _username = TextEditingController(text: ref.read(currentUserProvider)?.username ?? '');
   }
 
   @override
   void dispose() {
     _username.dispose();
-    _phone.dispose();
-    _code.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
+  Future<void> _saveUsername() async {
     FocusScope.of(context).unfocus();
     if (!_form.currentState!.validate()) return;
+    final newUsername = _username.text.trim();
+    if (newUsername.toLowerCase() == (ref.read(currentUserProvider)?.username ?? '')) {
+      showToast(context, 'That is already your username.');
+      return;
+    }
+    final repo = ref.read(authRepositoryProvider);
+    if (repo is! AccountSetupRepository) {
+      showToast(context, 'Profile update unavailable. Please try again later.', error: true);
+      return;
+    }
     setState(() => _busy = true);
     try {
-      final repo = ref.read(authRepositoryProvider);
-      if (repo is! AccountSetupRepository) {
-        showToast(context, 'Profile update unavailable. Please try again later.', error: true);
-        return;
-      }
-      final auth = repo as AccountSetupRepository;
-
-      // ── Step 1: save username if changed ───────────────────────────────────
-      final newUsername = _username.text.trim();
-      final currentUser = ref.read(currentUserProvider);
-      if (newUsername.isNotEmpty && newUsername != (currentUser?.username ?? '')) {
-        await auth.claimUsername(newUsername);
-        ref.invalidate(authStateProvider);
-        if (mounted) showToast(context, 'Username updated!');
-      }
-
-      // ── Step 2a: initiate phone OTP if phone changed and not in OTP flow ──
-      final newPhone = _phone.text.trim();
-      if (!_otpSent && newPhone.isNotEmpty && newPhone != (currentUser?.phone ?? '')) {
-        final id = await auth.beginPhoneVerification(newPhone);
-        if (!mounted) return;
-        if (id != null) {
-          setState(() {
-            _verificationId = id;
-            _otpSent = true;
-          });
-          showToast(context, 'Verification code sent to $newPhone');
-          return; // wait for user to enter OTP before navigating back
-        }
-      }
-
-      // ── Step 2b: confirm OTP ───────────────────────────────────────────────
-      if (_otpSent && _verificationId != null) {
-        await auth.confirmPhoneVerification(_verificationId!, _code.text.trim());
-        ref.invalidate(authStateProvider);
-        if (mounted) showToast(context, 'Mobile number verified!');
-      }
-
-      if (mounted) Navigator.pop(context);
+      await (repo as AccountSetupRepository).claimUsername(newUsername);
+      ref.invalidate(authStateProvider);
+      if (mounted) showToast(context, 'Username updated!');
     } on AuthFailure catch (e) {
       if (mounted) showToast(context, e.message, error: true);
     } catch (_) {
@@ -474,97 +465,64 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = ref.watch(currentUserProvider);
     return Scaffold(
       appBar: const ScreenBar('Edit profile'),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // ── Username ──────────────────────────────────────────────────
-              const SectionHeader('USERNAME'),
-              const SizedBox(height: 8),
-              AppTextField(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── Username ──────────────────────────────────────────────────
+            const SectionHeader('USERNAME'),
+            const SizedBox(height: 8),
+            Form(
+              key: _form,
+              child: AppTextField(
                 label: 'Username',
                 hint: 'e.g. alex_smith',
                 controller: _username,
                 prefixIcon: Icons.alternate_email_rounded,
-                readOnly: _otpSent,
                 validator: (v) {
-                  if (v == null || v.trim().isEmpty) return null; // optional
-                  if (!RegExp(r'^[a-zA-Z0-9_.]{3,20}$').hasMatch(v.trim())) {
+                  final value = v?.trim() ?? '';
+                  if (value.isEmpty) return 'Username is required';
+                  if (!RegExp(r'^[a-zA-Z0-9_.]{3,20}$').hasMatch(value)) {
                     return 'Use 3–20 letters, numbers, dots, or underscores';
                   }
                   return null;
                 },
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Your unique handle. Others can find you by @username.',
-                style: AppText.caption,
-              ),
-              const SizedBox(height: 24),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Your unique handle. Others can find you by @username.',
+              style: AppText.caption,
+            ),
+            const SizedBox(height: 16),
+            PrimaryButton(
+              label: 'Save username',
+              loading: _busy,
+              onPressed: (_busy || _phoneBusy) ? null : _saveUsername,
+            ),
+            const SizedBox(height: 32),
 
-              // ── Phone ─────────────────────────────────────────────────────
-              const SectionHeader('MOBILE NUMBER'),
-              const SizedBox(height: 8),
-              if (!_otpSent) ...[
-                AppTextField(
-                  label: 'Mobile number',
-                  hint: '+14155552671',
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  prefixIcon: Icons.phone_iphone_rounded,
-                  validator: (v) {
-                    final phone = v?.trim() ?? '';
-                    if (phone.isEmpty) return null; // optional
-                    if (!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(phone)) {
-                      return 'Use international format, e.g. +14155552671';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Used for OTP sign-in and account recovery. Include country code.',
-                  style: AppText.caption,
-                ),
-              ] else ...[
-                AppCard(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.phone_iphone_rounded, color: AppColors.primary, size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(_phone.text.trim(), style: AppText.body)),
-                      TextButton(
-                        onPressed: _busy ? null : () => setState(() { _otpSent = false; _verificationId = null; }),
-                        child: const Text('Change'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                AppTextField(
-                  label: 'SMS verification code',
-                  hint: '6-digit code',
-                  controller: _code,
-                  keyboardType: TextInputType.number,
-                  prefixIcon: Icons.sms_outlined,
-                  validator: (v) => _otpSent && (v?.trim().length ?? 0) < 6 ? 'Enter the 6-digit code from SMS' : null,
-                ),
-              ],
-
-              const SizedBox(height: 32),
-              PrimaryButton(
-                label: _otpSent ? 'Verify & save' : 'Save changes',
-                loading: _busy,
-                onPressed: _busy ? null : _save,
-              ),
+            // ── Phone ─────────────────────────────────────────────────────
+            const SectionHeader('MOBILE NUMBER'),
+            const SizedBox(height: 8),
+            if (user?.phone != null) ...[
+              Text('Current: ${user!.phone}', style: AppText.muted),
+              const SizedBox(height: 12),
             ],
-          ),
+            PhoneLinkSection(
+              initialPhone: user?.phone,
+              onBusyChanged: (v) => setState(() => _phoneBusy = v),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Used for OTP sign-in, account recovery and so friends can find you.',
+              style: AppText.caption,
+            ),
+          ],
         ),
       ),
     );

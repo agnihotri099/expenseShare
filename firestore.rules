@@ -71,8 +71,11 @@ service cloud.firestore {
       // memberUids (single-doc reads) OR if they are the ownerUid/friendUid
       // (collection queries — Firestore evaluates list membership in queries
       // only when the queried field is in a security-rule condition).
+      // A missing document may be read by id (resource == null) so the
+      // request-creation transaction can check "does it exist yet?".
       allow read: if signedIn()
-        && (request.auth.uid in resource.data.memberUids
+        && (resource == null
+            || request.auth.uid in resource.data.memberUids
             || request.auth.uid == resource.data.ownerUid
             || request.auth.uid == resource.data.friendUid);
       // Only the sender (ownerUid) may create a request; they must include

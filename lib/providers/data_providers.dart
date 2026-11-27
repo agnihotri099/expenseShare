@@ -179,6 +179,7 @@ Expense _toUiExpense(ExpenseDoc e, String myUid) {
     formatExpenseDate(e.createdAt),
     e.groupId == null ? 'Friends' : e.groupName,
     e.shareOf(myUid),
+    yourPaid: e.paidBy(myUid),
   );
 }
 
@@ -231,6 +232,12 @@ final notificationsUiProvider = Provider<AsyncValue<List<AppNotification>>>((ref
             actorEmail: n.actorEmail,
           )).toList();
   });
+});
+
+/// Number of unread notifications; drives the bell badge.
+final unreadNotificationCountProvider = Provider<int>((ref) {
+  final list = ref.watch(notificationsUiProvider).value ?? const <AppNotification>[];
+  return list.where((n) => n.unread).length;
 });
 
 /// Dashboard-level totals derived from the friends list.

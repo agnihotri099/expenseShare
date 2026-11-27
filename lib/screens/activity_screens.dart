@@ -9,6 +9,7 @@ import '../providers/auth_providers.dart';
 import '../providers/data_providers.dart';
 import '../widgets/app_widgets.dart';
 import 'home_screen.dart' show categoryIcon;
+import '../providers/currency_provider.dart';
 
 class TransactionHistoryScreen extends ConsumerStatefulWidget {
   const TransactionHistoryScreen({super.key});
@@ -92,12 +93,8 @@ class _TransactionHistoryScreenState
                           leading: IconTile(categoryIcon(e.category)),
                           title: e.title,
                           subtitle:
-                              '${e.payer} paid ${money(e.amount)} · ${e.group}',
-                          trailing: BalanceText(
-                            e.payer == 'You'
-                                ? e.amount - e.yourShare
-                                : -e.yourShare,
-                          ),
+                              '${e.payer} paid ${ref.money(e.amount)} · ${e.group}',
+                          trailing: BalanceText(e.yourNet),
                           onTap: () => Navigator.pushNamed(
                             context,
                             Routes.expenseDetails,
@@ -640,7 +637,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 Expanded(
                   child: _stat(
                     'Total spent',
-                    money(report.totalSpent),
+                    ref.money(report.totalSpent),
                     Icons.trending_up_rounded,
                   ),
                 ),
@@ -648,7 +645,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 Expanded(
                   child: _stat(
                     'Your share',
-                    money(report.yourShare),
+                    ref.money(report.yourShare),
                     Icons.pie_chart_rounded,
                   ),
                 ),

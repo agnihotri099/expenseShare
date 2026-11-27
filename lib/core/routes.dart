@@ -5,6 +5,7 @@ import '../screens/onboarding_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/auth_screens.dart';
 import '../screens/verify_email_screen.dart';
+import '../screens/profile_setup_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/friends_screens.dart';
 import '../screens/groups_screens.dart';
@@ -19,12 +20,14 @@ class Routes {
   static const signup = '/signup';
   static const forgot = '/forgot-password';
   static const verifyEmail = '/verify-email';
+  static const setupProfile = '/setup-profile';
   static const home = '/home';
   static const addFriend = '/add-friend';
   static const createGroup = '/create-group';
   static const groupDetails = '/group-details';
   static const groupMembers = '/group-members';
   static const addExpense = '/add-expense';
+  static const paidBy = '/paid-by';
   static const selectParticipants = '/select-participants';
   static const splitExpense = '/split-expense';
   static const expenseDetails = '/expense-details';
@@ -44,12 +47,14 @@ class Routes {
     signup: (_) => const SignupScreen(),
     forgot: (_) => const ForgotPasswordScreen(),
     verifyEmail: (_) => const VerifyEmailScreen(),
+    setupProfile: (_) => const ProfileSetupScreen(),
     home: (_) => const HomeScreen(),
     addFriend: (_) => const AddFriendScreen(),
     createGroup: (_) => const CreateGroupScreen(),
     groupDetails: (_) => const GroupDetailsScreen(),
     groupMembers: (_) => const GroupMembersScreen(),
     addExpense: (_) => const AddExpenseScreen(),
+    paidBy: (_) => const PaidByScreen(),
     selectParticipants: (_) => const SelectParticipantsScreen(),
     splitExpense: (_) => const ExpenseSplittingScreen(),
     expenseDetails: (_) => const ExpenseDetailsScreen(),
@@ -66,9 +71,11 @@ class Routes {
   /// Routes an authenticated (or unauthenticated) user to the correct screen.
   /// - null  → login
   /// - unverified email → verify-email
-  /// - verified user → app dashboard; profile details are optional after sign-up
+  /// - verified user without a username → mandatory username setup
+  /// - otherwise → app dashboard
   static String forUser(AppUser? user) {
     if (user == null) return login;
-    return user.needsVerification ? verifyEmail : home;
+    if (user.needsVerification) return verifyEmail;
+    return user.hasUsername ? home : setupProfile;
   }
 }

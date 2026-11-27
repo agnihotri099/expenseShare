@@ -10,6 +10,7 @@ import '../providers/data_providers.dart';
 import '../widgets/app_widgets.dart';
 import 'home_screen.dart' show categoryIcon;
 import 'expense_screens.dart' show AddExpenseArgs;
+import '../providers/currency_provider.dart';
 
 class GroupsTab extends ConsumerWidget {
   const GroupsTab({super.key});
@@ -216,7 +217,7 @@ class GroupDetailsScreen extends ConsumerWidget {
                 Text(g.balance == 0 ? 'All settled up' : (g.balance > 0 ? 'You are owed' : 'You owe'),
                     style: AppText.label.copyWith(color: Colors.white70)),
                 const SizedBox(height: 4),
-                Text(money(g.balance), style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w800)),
+                Text(ref.money(g.balance), style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 14),
                 Row(children: [
                   Expanded(
@@ -254,7 +255,7 @@ class GroupDetailsScreen extends ConsumerWidget {
                     ListRow(
                       leading: IconTile(categoryIcon(e.category)),
                       title: e.title,
-                      subtitle: '${e.payer} paid ${money(e.amount)} · ${e.date}',
+                      subtitle: '${e.payer} paid ${ref.money(e.amount)} · ${e.date}',
                       trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.slate),
                       onTap: () => Navigator.pushNamed(context, Routes.expenseDetails, arguments: e.id),
                     ),

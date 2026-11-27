@@ -1,5 +1,32 @@
+import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../models/firestore_models.dart';
+import 'identifier_functions_client.dart';
+
+/// A user returned by [FriendRepository.searchUsers].
+class UserSearchResult {
+  final String uid;
+  final String displayName;
+  final String? username;
+  final String? photoUrl;
+  const UserSearchResult({required this.uid, required this.displayName, this.username, this.photoUrl});
+
+  factory UserSearchResult.fromMap(Map<String, dynamic> m) => UserSearchResult(
+        uid: m['uid'] as String,
+        displayName: (m['displayName'] as String?) ?? '',
+        username: m['username'] as String?,
+        photoUrl: m['photoUrl'] as String?,
+      );
+}
+
+/// A presentable search failure.
+class UserSearchException implements Exception {
+  final String message;
+  const UserSearchException(this.message);
+  @override
+  String toString() => message;
+}
 
 /// Reads and writes friendships / friend-requests for the signed-in user.
 ///
@@ -20,9 +47,17 @@ import '../models/firestore_models.dart';
 /// The `memberUids` field on the sender's doc includes both uids from the
 /// moment the request is sent, so the recipient can see it in a query.
 class FriendRepository {
-  FriendRepository({FirebaseFirestore? firestore})
-      : _db = firestore ?? FirebaseFirestore.instance;
+  FriendRepository({FirebaseFirestore? firestore, IdentifierFunctionsClient? functions, FirebaseAuth? auth})
+      : _db = firestore ?? FirebaseFirestore.instance,
+        _functionsOverride = functions,
+        _authOverride = auth;
   final FirebaseFirestore _db;
+  final IdentifierFunctionsClient? _functionsOverride;
+  final FirebaseAuth? _authOverride;
+  IdentifierFunctionsClient? _functionsInstance;
+  IdentifierFunctionsClient get _functions =>
+      _functionsOverride ?? (_functionsInstance ??= IdentifierFunctionsClient());
+  FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
 
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('friendships');
@@ -72,18 +107,64 @@ class FriendRepository {
     );
   }
 
+  /// Finds registered users by username (prefix), email or verified mobile
+  /// number. Matching runs server-side so phone lookups use Firebase Auth's
+  /// verified numbers and never expose private identifier mappings.
+  Future<List<UserSearchResult>> searchUsers(String query) async {
+    final user = _auth.currentUser;
+    if (user == null) throw const UserSearchException('Please sign in again.');
+    try {
+      final result = await _functions.call('searchUsers', {'query': query.trim()}, idToken: await user.getIdToken());
+      final list = (result['results'] as List?) ?? const [];
+      return list
+          .whereType<Map>()
+          .map((m) => UserSearchResult.fromMap(Map<String, dynamic>.from(m)))
+          .where((r) => r.uid != user.uid)
+          .toList();
+    } on IdentifierFunctionException catch (e) {
+      if (e.code == 'functions-not-deployed') {
+        // Until searchUsers is deployed, email search still works directly.
+        final email = query.trim().toLowerCase();
+        if (RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+          final match = await findUserByEmail(email);
+          return [
+            if (match != null && match.uid != user.uid) UserSearchResult(uid: match.uid, displayName: match.name),
+          ];
+        }
+        throw const UserSearchException('Username and mobile search require the latest Firebase Functions deployment.');
+      }
+      throw UserSearchException(e.message);
+    } on SocketException {
+      throw const UserSearchException('No internet connection. Check your network and retry.');
+    }
+  }
+
   // ── Mutations ──────────────────────────────────────────────────────────────
 
   /// Sends a friend request from [senderUid] to the user with [recipientEmail].
   ///
   /// Returns a [FriendRequestResult] describing what happened so the UI can
   /// show the right message.
+  ///
+  /// Pass [recipientUid] for a user found via [searchUsers]; their email and
+  /// name are read from their profile. Pass only [recipientEmail] to invite
+  /// someone who is not registered yet.
   Future<FriendRequestResult> sendFriendRequest({
     required String senderUid,
     required String senderName,
-    required String recipientEmail,
+    String? recipientEmail,
+    String? recipientUid,
   }) async {
-    final norm = recipientEmail.trim().toLowerCase();
+    assert(recipientEmail != null || recipientUid != null);
+    if (recipientUid == senderUid) return FriendRequestResult.self;
+
+    DocumentSnapshot<Map<String, dynamic>>? recipientDoc;
+    if (recipientUid != null) {
+      recipientDoc = await _db.collection('users').doc(recipientUid).get();
+      if (!recipientDoc.exists) return FriendRequestResult.notFound;
+    }
+    final norm = ((recipientDoc?.data()?['email'] as String?) ?? recipientEmail ?? '').trim().toLowerCase();
+    if (norm.isEmpty) return FriendRequestResult.notFound;
 
     // Guard: can't add yourself.
     final me = await _db.collection('users').doc(senderUid).get();
@@ -103,13 +184,10 @@ class FriendRepository {
     }
 
     // Look up whether recipient is a registered user.
-    final match = await _db
-        .collection('users')
-        .where('email', isEqualTo: norm)
-        .limit(1)
-        .get();
+    final DocumentSnapshot<Map<String, dynamic>>? match = recipientDoc ??
+        (await _db.collection('users').where('email', isEqualTo: norm).limit(1).get()).docs.firstOrNull;
 
-    if (match.docs.isEmpty) {
+    if (match == null) {
       // Recipient not registered — create an invite-only pending doc.
       await _col.add({
         'ownerUid': senderUid,
@@ -123,14 +201,12 @@ class FriendRepository {
       return FriendRequestResult.invited;
     }
 
-    final recipientUid = match.docs.first.id;
-    final recipientData = match.docs.first.data();
-    final recipientName =
-        (recipientData['displayName'] as String?) ?? norm;
+    final resolvedUid = match.id;
+    final recipientName = (match.data()?['displayName'] as String?) ?? norm;
 
     // Guard: check the reverse direction too (they already sent us a request).
     final reverse = await _col
-        .where('ownerUid', isEqualTo: recipientUid)
+        .where('ownerUid', isEqualTo: resolvedUid)
         .where('friendUid', isEqualTo: senderUid)
         .limit(1)
         .get();
@@ -140,17 +216,17 @@ class FriendRepository {
 
     // A deterministic ID plus transaction makes the request idempotent even
     // when both clients submit at nearly the same time.
-    final requestRef = _col.doc(requestDocumentId(senderUid, recipientUid));
+    final requestRef = _col.doc(requestDocumentId(senderUid, resolvedUid));
     final created = await _db.runTransaction<bool>((transaction) async {
       final existing = await transaction.get(requestRef);
       if (existing.exists) return false;
       transaction.set(requestRef, {
         'ownerUid': senderUid,
-        'friendUid': recipientUid,
+        'friendUid': resolvedUid,
         'friendName': recipientName,
         'friendEmail': norm,
         'status': 'requested',
-        'memberUids': [senderUid, recipientUid],
+        'memberUids': [senderUid, resolvedUid],
         'createdAt': FieldValue.serverTimestamp(),
       });
       return true;
@@ -174,6 +250,23 @@ class FriendRepository {
     required String senderName,
     required String senderEmail,
   }) async {
+    // The request doc is owned by the sender, so its friendName/friendEmail
+    // describe the ACCEPTOR. Read the sender's real profile instead.
+    var resolvedName = senderName;
+    var resolvedEmail = senderEmail;
+    try {
+      final profile = (await _db.collection('users').doc(senderUid).get()).data();
+      final name = (profile?['displayName'] as String?)?.trim();
+      final email = (profile?['email'] as String?)?.trim();
+      if (name != null && name.isNotEmpty) resolvedName = name;
+      if (email != null && email.isNotEmpty) resolvedEmail = email;
+    } catch (_) {
+      // Fall back to the values passed in.
+    }
+    if (resolvedEmail.trim().toLowerCase() == acceptorEmail.trim().toLowerCase()) {
+      resolvedName = resolvedName == acceptorName ? 'Friend' : resolvedName;
+    }
+
     final batch = _db.batch();
 
     // Flip the original request to active.
@@ -184,14 +277,36 @@ class FriendRepository {
     batch.set(mirrorRef, {
       'ownerUid': acceptorUid,
       'friendUid': senderUid,
-      'friendName': senderName,
-      'friendEmail': senderEmail.trim().toLowerCase(),
+      'friendName': resolvedName,
+      'friendEmail': resolvedEmail.trim().toLowerCase(),
       'status': 'active',
       'memberUids': [acceptorUid, senderUid],
       'createdAt': FieldValue.serverTimestamp(),
     });
 
     await batch.commit();
+  }
+
+  /// Repairs friendships saved by the old accept flow, which stored the
+  /// accepter's own name/email as their friend. Returns how many were fixed.
+  Future<int> repairSelfNamedFriendships({required String myUid, required String myEmail, required String myName}) async {
+    final snap = await _col.where('ownerUid', isEqualTo: myUid).where('status', isEqualTo: 'active').get();
+    var fixed = 0;
+    for (final doc in snap.docs) {
+      final d = doc.data();
+      final friendUid = d['friendUid'] as String?;
+      if (friendUid == null || friendUid == myUid) continue;
+      final selfNamed = (d['friendEmail'] as String?)?.toLowerCase() == myEmail.toLowerCase() ||
+          (d['friendName'] as String?) == myName;
+      if (!selfNamed) continue;
+      final profile = (await _db.collection('users').doc(friendUid).get()).data();
+      final name = (profile?['displayName'] as String?)?.trim();
+      final email = (profile?['email'] as String?)?.trim().toLowerCase();
+      if (name == null || name.isEmpty || email == null || email.isEmpty) continue;
+      await doc.reference.update({'friendName': name, 'friendEmail': email});
+      fixed++;
+    }
+    return fixed;
   }
 
   /// Declines (deletes) a friend request. No notification sent to the sender
@@ -215,4 +330,7 @@ enum FriendRequestResult {
 
   /// User tried to add themselves.
   self,
+
+  /// The selected user no longer exists.
+  notFound,
 }

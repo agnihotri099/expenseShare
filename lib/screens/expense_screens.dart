@@ -10,6 +10,7 @@ import '../providers/auth_providers.dart';
 import '../providers/data_providers.dart';
 import '../widgets/app_widgets.dart';
 import 'home_screen.dart' show categoryIcon;
+import '../providers/currency_provider.dart';
 
 
 /// Navigation arguments for [AddExpenseScreen]: either creating a new
@@ -20,11 +21,20 @@ class AddExpenseArgs {
   const AddExpenseArgs({this.group, this.editing});
 }
 
+/// One person's contribution towards paying a bill.
+class PayerShare {
+  final Person person;
+  final double amount;
+  const PayerShare(this.person, this.amount);
+}
+
 class ExpenseDraft {
   String title = '';
   double amount = 0;
   String category = 'Food';
   Person? payer;
+  /// Set when several people paid; empty means [payer] paid everything.
+  List<PayerShare> payers = [];
   List<Person> participants = [];
   Group? group;
   String? editingId;
@@ -63,23 +73,30 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       _draft.category = editing.category;
       _title.text = editing.description;
       _amount.text = editing.amount.toStringAsFixed(2);
+      Person named(String uid, String name) => Person(uid, uid == me.id ? me.name : name, '', 0);
       if (editing.payers.isNotEmpty) {
         final p = editing.payers.first;
-        _draft.payer = Person(p.uid, p.uid == me.id ? me.name : p.name, '', 0);
+        _draft.payer = named(p.uid, p.name);
       }
-      _draft.participants = editing.participants.map((p) => Person(p.uid, p.uid == me.id ? me.name : p.name, '', 0)).toList();
+      if (editing.payers.length > 1) {
+        _draft.payers = [for (final p in editing.payers) PayerShare(named(p.uid, p.name), p.amount)];
+      }
+      _draft.participants = editing.participants.map((p) => named(p.uid, p.name)).toList();
     } else {
       _draft.payer = me;
       _draft.participants = [me];
     }
   }
 
-  void _next(List<Person> options) {
+  void _next() {
     if (!_form.currentState!.validate()) return;
+    final total = double.parse(_amount.text);
+    // Changing the bill invalidates previously entered per-person payments.
+    if ((total - _draft.amount).abs() > 0.004) _draft.payers = [];
     _draft
       ..title = _title.text.trim()
-      ..amount = double.parse(_amount.text);
-    Navigator.pushNamed(context, Routes.selectParticipants, arguments: _draft);
+      ..amount = total;
+    Navigator.pushNamed(context, Routes.paidBy, arguments: _draft);
   }
 
   @override
@@ -89,15 +106,14 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     final meAsPerson = me == null ? null : Person(me.uid, me.displayName, me.email, 0);
     if (meAsPerson == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     _seed(args, meAsPerson);
-
-    final linkedFriends = ref.watch(linkedFriendsProvider).value ?? const <Person>[];
-    final options = args.group != null ? [meAsPerson, ...args.group!.members] : [meAsPerson, ...linkedFriends];
     _draft.payer ??= meAsPerson;
 
     return Scaffold(
       appBar: ScreenBar(_draft.editingId == null ? 'Add expense' : 'Edit expense'),
       body: FormScroll(
         children: [
+          const _StepHeader(step: 1, title: 'Expense details'),
+          const SizedBox(height: 20),
           Form(
             key: _form,
             child: Column(
@@ -116,11 +132,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 ),
                 const SizedBox(height: 18),
                 AppTextField(
-                  label: 'Amount',
-                  hint: '0.00',
+                  label: 'Amount (${ref.watch(currencyProvider).code})',
+                  hint: '${ref.watch(currencyProvider).symbol} 0.00',
                   controller: _amount,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  prefixIcon: Icons.attach_money_rounded,
+                  prefixIcon: Icons.payments_outlined,
                   validator: Validators.amount,
                 ),
               ],
@@ -144,23 +160,280 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          const Text('Paid by', style: AppText.label),
-          const SizedBox(height: 8),
-          StatefulBuilder(
-            builder: (context, setLocal) => DropdownButtonFormField<String>(
-              value: _draft.payer?.id ?? meAsPerson.id,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: AppColors.mist,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
-              ),
-              items: [for (final p in options) DropdownMenuItem(value: p.id, child: Text(p.id == meAsPerson.id ? 'You' : p.name))],
-              onChanged: (v) => setLocal(() => _draft.payer = options.firstWhere((p) => p.id == v, orElse: () => meAsPerson)),
+          const SizedBox(height: 28),
+          PrimaryButton(label: 'Next: who paid?', icon: Icons.arrow_forward_rounded, onPressed: _next),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Step n of 4" header shared by the add-expense flow so each screen asks
+/// exactly one question.
+class _StepHeader extends StatelessWidget {
+  const _StepHeader({required this.step, required this.title});
+  final int step;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Text('STEP $step OF 4', style: AppText.caption.copyWith(fontWeight: FontWeight.w800, color: AppColors.primary)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Row(
+              children: [
+                for (var i = 1; i <= 4; i++) ...[
+                  Expanded(
+                    child: Container(
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: i <= step ? AppColors.primary : AppColors.border,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                  ),
+                  if (i < 4) const SizedBox(width: 4),
+                ],
+              ],
             ),
           ),
-          const SizedBox(height: 28),
-          PrimaryButton(label: 'Next: participants', icon: Icons.arrow_forward_rounded, onPressed: () => _next(options)),
+        ],
+      );
+}
+
+// ── Step 2: who paid? ───────────────────────────────────────────────────────
+//
+// Deliberately its own screen, separate from "who was involved" (step 3):
+// this one is only about who handed over money and how much.
+
+class PaidByScreen extends ConsumerStatefulWidget {
+  const PaidByScreen({super.key});
+
+  @override
+  ConsumerState<PaidByScreen> createState() => _PaidByScreenState();
+}
+
+class _PaidByScreenState extends ConsumerState<PaidByScreen> {
+  ExpenseDraft? _draft;
+  bool _multi = false;
+  String? _single; // payer id in "one person" mode
+  final Set<String> _ids = {};
+  final Map<String, TextEditingController> _amounts = {};
+
+  TextEditingController _ctl(String id) => _amounts.putIfAbsent(id, () => TextEditingController());
+  double _value(String id) => double.tryParse(_ctl(id).text.trim()) ?? 0;
+
+  @override
+  void dispose() {
+    for (final c in _amounts.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _init(ExpenseDraft d, Person me) {
+    if (_draft != null) return;
+    _draft = d;
+    _single = d.payer?.id ?? me.id;
+    if (d.payers.length > 1) {
+      _multi = true;
+      for (final p in d.payers) {
+        _ids.add(p.person.id);
+        _ctl(p.person.id).text = p.amount.toStringAsFixed(2);
+      }
+    }
+  }
+
+  List<Person> _options(ExpenseDraft d, Person me) {
+    final base = d.group != null ? [me, ...d.group!.members] : [me, ...(ref.watch(linkedFriendsProvider).value ?? const <Person>[])];
+    // Keep payers of an edited expense selectable even if they left the group.
+    final extra = [for (final p in d.payers) p.person, ?d.payer].where((e) => !base.any((o) => o.id == e.id));
+    final seen = <String>{};
+    return [...base, ...extra].where((p) => seen.add(p.id)).toList();
+  }
+
+  void _setMode(bool multi, Person me, ExpenseDraft d) {
+    setState(() {
+      _multi = multi;
+      if (multi && _ids.isEmpty) {
+        final first = _single ?? me.id;
+        _ids.add(first);
+        _ctl(first).text = d.amount.toStringAsFixed(2);
+      }
+    });
+  }
+
+  void _splitEvenly(List<Person> selected, double total) {
+    if (selected.isEmpty || total <= 0) return;
+    final cents = (total * 100).round();
+    final base = cents ~/ selected.length;
+    final extra = cents % selected.length;
+    setState(() {
+      for (var i = 0; i < selected.length; i++) {
+        _ctl(selected[i].id).text = ((base + (i < extra ? 1 : 0)) / 100).toStringAsFixed(2);
+      }
+    });
+  }
+
+  void _next(ExpenseDraft d, List<Person> options) {
+    final fmt = ref.read(currencyProvider);
+    if (!_multi) {
+      d.payer = options.firstWhere((p) => p.id == _single, orElse: () => options.first);
+      d.payers = [];
+    } else {
+      final payers = [
+        for (final p in options)
+          if (_ids.contains(p.id) && _value(p.id) > 0) PayerShare(p, _value(p.id)),
+      ];
+      if (payers.isEmpty) {
+        showToast(context, 'Tick who paid and enter their amounts.', error: true);
+        return;
+      }
+      final paid = payers.fold<double>(0, (a, p) => a + p.amount);
+      if (((paid - d.amount) * 100).round() != 0) {
+        showToast(context, 'Payments total ${fmt.format(paid)} but the bill is ${fmt.format(d.amount)}.', error: true);
+        return;
+      }
+      if (payers.length == 1) {
+        d.payer = payers.first.person; // one payer who paid it all
+        d.payers = [];
+      } else {
+        d.payer = payers.first.person;
+        d.payers = payers;
+      }
+    }
+    Navigator.pushNamed(context, Routes.selectParticipants, arguments: d);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = (ModalRoute.of(context)?.settings.arguments as ExpenseDraft?) ?? ExpenseDraft();
+    final user = ref.watch(currentUserProvider);
+    if (user == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    final me = Person(user.uid, user.displayName, user.email, 0);
+    _init(d, me);
+    final fmt = ref.watch(currencyProvider);
+    final options = _options(d, me);
+
+    final selected = options.where((p) => _ids.contains(p.id)).toList();
+    final paid = selected.fold<double>(0, (a, p) => a + _value(p.id));
+    final remaining = d.amount - paid;
+    final balanced = (remaining * 100).round() == 0;
+
+    return Scaffold(
+      appBar: const ScreenBar('Who paid?'),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              children: [
+                const _StepHeader(step: 2, title: 'Who paid?'),
+                const SizedBox(height: 16),
+                AppCard(
+                  child: Row(
+                    children: [
+                      const IconTile(Icons.receipt_long_rounded),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(d.title.isEmpty ? 'Expense' : d.title, style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      Text(fmt.format(d.amount), style: AppText.title.copyWith(color: AppColors.primary)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('One person'), icon: Icon(Icons.person_rounded)),
+                    ButtonSegment(value: true, label: Text('Multiple people'), icon: Icon(Icons.groups_rounded)),
+                  ],
+                  selected: {_multi},
+                  onSelectionChanged: (s) => _setMode(s.first, me, d),
+                ),
+                const SizedBox(height: 12),
+                if (!_multi) ...[
+                  const Text('Who paid the full bill?', style: AppText.muted),
+                  const SizedBox(height: 4),
+                  for (final p in options)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: AppAvatar(name: p.name, size: 40),
+                      title: Text(p.id == me.id ? 'You' : p.name, style: AppText.body),
+                      trailing: Icon(
+                        _single == p.id ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                        color: _single == p.id ? AppColors.primary : AppColors.slate,
+                      ),
+                      onTap: () => setState(() => _single = p.id),
+                    ),
+                ] else ...[
+                  const Text('Tick everyone who paid and enter how much each person paid.', style: AppText.muted),
+                  const SizedBox(height: 4),
+                  for (final p in options)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Checkbox(
+                            value: _ids.contains(p.id),
+                            onChanged: (v) => setState(() => v == true ? _ids.add(p.id) : _ids.remove(p.id)),
+                          ),
+                          Expanded(child: Text(p.id == me.id ? 'You' : p.name, style: AppText.body, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          SizedBox(
+                            width: 120,
+                            child: TextField(
+                              controller: _ctl(p.id),
+                              enabled: _ids.contains(p.id),
+                              onChanged: (_) => setState(() {}),
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              textAlign: TextAlign.end,
+                              decoration: InputDecoration(
+                                hintText: '0.00',
+                                prefixText: '${fmt.symbol} ',
+                                isDense: true,
+                                filled: true,
+                                fillColor: AppColors.mist,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          balanced
+                              ? 'Paid ${fmt.format(paid)} — matches the bill'
+                              : remaining > 0
+                                  ? '${fmt.format(remaining)} still to assign'
+                                  : '${fmt.format(remaining)} over the bill',
+                          style: AppText.caption.copyWith(color: balanced ? AppColors.success : AppColors.danger),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: selected.length < 2 ? null : () => _splitEvenly(selected, d.amount),
+                        child: const Text('Split evenly'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: PrimaryButton(
+                label: 'Next: who was involved?',
+                icon: Icons.arrow_forward_rounded,
+                onPressed: (_multi && !balanced) ? null : () => _next(d, options),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -185,13 +458,23 @@ class _SelectParticipantsScreenState extends ConsumerState<SelectParticipantsScr
     final meAsPerson = me == null ? null : Person(me.uid, me.displayName, me.email, 0);
     final linkedFriends = ref.watch(linkedFriendsProvider).value ?? const <Person>[];
     final allOptions = draft.group != null ? draft.group!.members : linkedFriends;
-    _selected ??= draft.participants.isNotEmpty ? draft.participants.map((p) => p.id).toSet() : {if (meAsPerson != null) meAsPerson.id};
+    // Start with everyone who paid (step 2) already ticked, plus anyone chosen
+    // earlier or on the expense being edited. They can still be unticked.
+    _selected ??= {
+      if (meAsPerson != null) meAsPerson.id,
+      ...draft.participants.map((p) => p.id),
+      if (draft.payers.isNotEmpty) ...draft.payers.map((p) => p.person.id) else ?draft.payer?.id,
+    };
     final people = allOptions.where((f) => f.name.toLowerCase().contains(_query)).toList();
 
     return Scaffold(
       appBar: const ScreenBar('Who was involved?'),
       body: Column(
         children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: _StepHeader(step: 3, title: 'Who was involved?'),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
             child: TextField(
@@ -351,7 +634,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
     if (_compute(d) != null) return null;
     final sum = d.participants.fold<double>(0, (a, p) => a + _val(p.id));
     return switch (_mode) {
-      SplitMode.exact => 'Amounts total ${money(sum)} but the bill is ${money(d.amount)}',
+      SplitMode.exact => 'Amounts total ${ref.read(currencyProvider).format(sum)} but the bill is ${ref.read(currencyProvider).format(d.amount)}',
       SplitMode.percent => 'Percentages total ${sum.toStringAsFixed(1)}% — must be 100%',
       SplitMode.shares => 'Enter at least one share',
       SplitMode.equal => null,
@@ -364,7 +647,9 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
     setState(() => _saving = true);
     try {
       final payer = d.payer ?? Person(me.uid, me.displayName, me.email, 0);
-      final payers = [ExpensePayer(payer.id, payer.id == me.uid ? me.displayName : payer.name, d.amount)];
+      final payers = d.payers.isNotEmpty
+          ? [for (final p in d.payers) ExpensePayer(p.person.id, p.person.id == me.uid ? me.displayName : p.person.name, p.amount)]
+          : [ExpensePayer(payer.id, payer.id == me.uid ? me.displayName : payer.name, d.amount)];
       final participants = d.participants
           .map((p) => ExpenseParticipant(p.id, p.id == me.uid ? me.displayName : p.name, result[p.id] ?? 0))
           .toList();
@@ -415,13 +700,15 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
               children: [
+                const _StepHeader(step: 4, title: 'Split'),
+                const SizedBox(height: 16),
                 AppCard(
                   child: Row(
                     children: [
                       const IconTile(Icons.receipt_long_rounded),
                       const SizedBox(width: 12),
                       Expanded(child: Text(d.title.isEmpty ? 'Expense' : d.title, style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      Text(money(d.amount), style: AppText.title.copyWith(color: AppColors.primary)),
+                      Text(ref.money(d.amount), style: AppText.title.copyWith(color: AppColors.primary)),
                     ],
                   ),
                 ),
@@ -465,7 +752,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
                           ),
                         SizedBox(
                           width: 78,
-                          child: Text(result == null ? '—' : money(result[p.id]!),
+                          child: Text(result == null ? '—' : ref.money(result[p.id]!),
                               textAlign: TextAlign.end, style: AppText.body.copyWith(fontWeight: FontWeight.w800)),
                         ),
                       ],
@@ -557,7 +844,7 @@ class ExpenseDetailsScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               Text(e.description, style: AppText.h2, textAlign: TextAlign.center),
               const SizedBox(height: 4),
-              Text(money(e.amount), style: AppText.h1.copyWith(color: AppColors.primary, fontSize: 38), textAlign: TextAlign.center),
+              Text(ref.money(e.amount), style: AppText.h1.copyWith(color: AppColors.primary, fontSize: 38), textAlign: TextAlign.center),
               const SizedBox(height: 4),
               Text('${e.groupId == null ? 'Friends' : e.groupName} · ${e.category}', style: AppText.muted, textAlign: TextAlign.center),
               const SizedBox(height: 24),
@@ -568,7 +855,7 @@ class ExpenseDetailsScreen extends ConsumerWidget {
                       ListRow(
                         leading: AppAvatar(name: p.uid == myUid ? 'You' : p.name, size: 36),
                         title: '${p.uid == myUid ? 'You' : p.name} paid',
-                        subtitle: money(p.amount),
+                        subtitle: ref.money(p.amount),
                       ),
                     const Divider(color: AppColors.border),
                     for (final p in e.participants)
@@ -576,7 +863,7 @@ class ExpenseDetailsScreen extends ConsumerWidget {
                         leading: AppAvatar(name: p.uid == myUid ? 'You' : p.name, size: 36),
                         title: p.uid == myUid ? 'You' : p.name,
                         subtitle: '${e.splitType[0].toUpperCase()}${e.splitType.substring(1)} split',
-                        trailing: Text(money(p.share), style: AppText.body.copyWith(fontWeight: FontWeight.w800)),
+                        trailing: Text(ref.money(p.share), style: AppText.body.copyWith(fontWeight: FontWeight.w800)),
                       ),
                   ],
                 ),

@@ -42,6 +42,8 @@ abstract interface class AccountSetupRepository {
   Future<void> confirmPhoneVerification(String verificationId, String smsCode);
 }
 
+const googleOnlyMessage = 'This email is registered with Google Sign-In. Please log in using Google.';
+
 AppUser? _toAppUser(User? u) {
   if (u == null) return null;
   final email = u.email ?? '';
@@ -52,6 +54,7 @@ AppUser? _toAppUser(User? u) {
     photoUrl: u.photoURL,
     emailVerified: u.emailVerified,
     usesPassword: u.providerData.any((p) => p.providerId == 'password'),
+    usesGoogle: u.providerData.any((p) => p.providerId == 'google.com'),
     // username and phone are loaded from Firestore in userChanges()
     phone: u.phoneNumber,
   );
@@ -70,20 +73,55 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
   @override
   Stream<AppUser?> userChanges() {
     // Merge Firebase Auth stream with Firestore profile to include username.
-    return _auth.userChanges().asyncMap((u) async {
-      final base = _toAppUser(u);
-      if (base == null) return null;
-      try {
-        final snap = await _firestore.collection('users').doc(base.uid).get();
-        final d = snap.data();
-        return base.copyWith(
-          username: d?['username'] as String?,
-          phone: d?['phone'] as String? ?? base.phone,
-        );
-      } catch (_) {
-        return base;
+    return _auth.userChanges().asyncMap(_withProfile);
+  }
+
+  /// Adds Firestore-only profile fields (username, phone) to the auth user so
+  /// routing can tell whether onboarding is complete.
+  Future<AppUser?> _withProfile(User? u) async {
+    final base = _toAppUser(u);
+    if (base == null) return null;
+    try {
+      final snap = await _firestore.collection('users').doc(base.uid).get();
+      final d = snap.data();
+      return base.copyWith(
+        username: d?['username'] as String?,
+        phone: d?['phone'] as String? ?? base.phone,
+      );
+    } catch (_) {
+      return base;
+    }
+  }
+
+  /// Asks the server whether [identifier] may sign in with a password and, for
+  /// usernames / phone numbers, which email it belongs to. Google-registered
+  /// accounts are rejected with [googleOnlyMessage].
+  Future<String?> _resolvePasswordLogin(String identifier, {required bool isEmail}) async {
+    try {
+      final result = await _identifierFunctions.call('resolveLoginIdentifier', {
+        'identifier': identifier.toLowerCase(),
+      });
+      return result['email'] as String?;
+    } on IdentifierFunctionException catch (e) {
+      if (e.code == 'FAILED_PRECONDITION') throw AuthFailure(e.message, 'google-account');
+      // Email login must keep working if the check is unreachable (or the
+      // deployed function predates email support and answers
+      // INVALID_ARGUMENT); Firebase Auth still rejects a wrong password.
+      if (isEmail &&
+          // RESOURCE_EXHAUSTED: shared IPs must not lock people out of email
+          // login; Firebase Auth applies its own brute-force protection.
+          const {'functions-not-deployed', 'UNKNOWN', 'INTERNAL', 'INVALID_ARGUMENT', 'NOT_FOUND', 'RESOURCE_EXHAUSTED'}
+              .contains(e.code)) {
+        return identifier;
       }
-    });
+      rethrow;
+    } on SocketException {
+      if (isEmail) return identifier;
+      rethrow;
+    } on HttpException {
+      if (isEmail) return identifier;
+      rethrow;
+    }
   }
 
   @override
@@ -154,9 +192,7 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
   Future<AppUser> signIn({required String email, required String password}) => _guard(() async {
         final identifier = email.trim();
         final isEmail = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(identifier);
-        final resolvedEmail = isEmail
-            ? identifier
-            : (await _identifierFunctions.call('resolveLoginIdentifier', {'identifier': identifier.toLowerCase()}))['email'] as String?;
+        final resolvedEmail = await _resolvePasswordLogin(identifier, isEmail: isEmail);
         if (resolvedEmail == null || resolvedEmail.isEmpty) {
           throw AuthFailure(identifier.startsWith('+')
               ? 'Mobile number not registered.'
@@ -166,7 +202,7 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
         if (!cred.user!.emailVerified) {
           throw const AuthFailure('Please verify your email before logging in.', 'email-not-verified');
         }
-        return _toAppUser(cred.user)!;
+        return (await _withProfile(cred.user))!;
       });
 
   @override
@@ -239,8 +275,7 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
         verificationCompleted: (credential) async {
           codeSentTimer?.cancel();
           try {
-            await user.linkWithCredential(credential);
-            await _identifierFunctions.call('registerPhoneIdentifier', {}, idToken: await user.getIdToken(true));
+            await _applyPhoneCredential(user, credential);
             if (!completer.isCompleted) completer.complete(null);
           } catch (e) {
             if (!completer.isCompleted) completer.completeError(_asFailure(e));
@@ -278,9 +313,21 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
         final user = _auth.currentUser;
         if (user == null) throw const AuthFailure('Please sign in again.', 'no-user');
         final credential = PhoneAuthProvider.credential(verificationId: verificationId, smsCode: smsCode);
-        await user.linkWithCredential(credential);
-        await _identifierFunctions.call('registerPhoneIdentifier', {}, idToken: await user.getIdToken(true));
+        await _applyPhoneCredential(user, credential);
       });
+
+  /// Links a first phone number, or replaces an existing one (linking a second
+  /// phone provider fails with `provider-already-linked`), then refreshes the
+  /// server-side phone → account mapping.
+  Future<void> _applyPhoneCredential(User user, PhoneAuthCredential credential) async {
+    if (user.providerData.any((p) => p.providerId == 'phone')) {
+      await user.updatePhoneNumber(credential);
+    } else {
+      await user.linkWithCredential(credential);
+    }
+    await user.reload();
+    await _identifierFunctions.call('registerPhoneIdentifier', {}, idToken: await user.getIdToken(true));
+  }
 
   @override
   Future<AppUser?> signInWithGoogle() => _guard(() async {
@@ -299,13 +346,31 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
         final idToken = account.authentication.idToken;
         if (idToken == null) throw const AuthFailure('Google did not return a valid sign-in token.');
         final cred = await _auth.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
-        return _toAppUser(cred.user)!;
+        return (await _withProfile(cred.user))!;
       });
 
   @override
   Future<void> sendPasswordReset(String email) => _guard(() async {
+        final normalized = email.trim().toLowerCase();
+        // Google-registered accounts must never gain a local password.
+        if (_auth.currentUser?.email?.toLowerCase() == normalized && (_toAppUser(_auth.currentUser)?.isGoogleOnly ?? false)) {
+          throw const AuthFailure(googleOnlyMessage, 'google-account');
+        }
         try {
-          await _auth.sendPasswordResetEmail(email: email.trim());
+          await _identifierFunctions.call('checkPasswordResetAllowed', {'email': normalized});
+        } on IdentifierFunctionException catch (e) {
+          if (e.code == 'FAILED_PRECONDITION') throw AuthFailure(e.message, 'google-account');
+          // Fail closed: if the Google-account check could not run, do NOT
+          // send a reset link (it would let Google accounts gain a password).
+          if (const {'functions-not-deployed', 'UNKNOWN', 'INTERNAL', 'NOT_FOUND', 'UNAVAILABLE'}.contains(e.code)) {
+            throw const AuthFailure('Password reset is unavailable right now. Please try again later.', 'reset-check-unavailable');
+          }
+          rethrow;
+        } on SocketException {
+          throw const AuthFailure('No internet connection. Check your network and retry.', 'network-request-failed');
+        }
+        try {
+          await _auth.sendPasswordResetEmail(email: normalized);
         } on FirebaseAuthException catch (e) {
           // Do not reveal whether an account exists for this email.
           if (e.code == 'user-not-found') return;
@@ -323,7 +388,7 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
   @override
   Future<AppUser?> reloadUser() => _guard(() async {
         await _auth.currentUser?.reload();
-        return _toAppUser(_auth.currentUser);
+        return _withProfile(_auth.currentUser);
       });
 
   @override

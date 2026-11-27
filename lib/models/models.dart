@@ -24,7 +24,13 @@ class Expense {
   final String date;
   final String group;
   final double yourShare;
-  const Expense(this.id, this.title, this.category, this.amount, this.payer, this.date, this.group, this.yourShare);
+  /// How much the signed-in user paid towards this expense (0 if not a payer).
+  final double yourPaid;
+  const Expense(this.id, this.title, this.category, this.amount, this.payer, this.date, this.group, this.yourShare,
+      {this.yourPaid = 0});
+
+  /// Net effect on the signed-in user: positive = owed money, negative = owes.
+  double get yourNet => yourPaid - yourShare;
 }
 
 class AppNotification {

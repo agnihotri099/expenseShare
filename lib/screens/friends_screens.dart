@@ -3,11 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/auth_widgets.dart';
 import '../core/routes.dart';
 import '../core/theme.dart';
-import '../models/models.dart';
 import '../providers/auth_providers.dart';
 import '../providers/data_providers.dart';
 import '../services/friend_repository.dart';
-import '../services/notification_repository.dart';
 import '../widgets/app_widgets.dart';
 
 // ── Friends list tab ────────────────────────────────────────────────────────
@@ -21,6 +19,22 @@ class FriendsTab extends ConsumerStatefulWidget {
 
 class _FriendsTabState extends ConsumerState<FriendsTab> {
   String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // Heal friendships that were saved with the user's own name.
+    final me = ref.read(currentUserProvider);
+    if (me != null) {
+      ref
+          .read(friendRepositoryProvider)
+          .repairSelfNamedFriendships(myUid: me.uid, myEmail: me.email, myName: me.displayName)
+          .catchError((Object e) {
+        debugPrint('friend repair failed: $e');
+        return 0;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,14 +128,16 @@ class _FriendsTabState extends ConsumerState<FriendsTab> {
 // ── Add Friend screen (FRIEND-001 / FRIEND-002) ─────────────────────────────
 //
 // Flow:
-//   1. User enters an email and taps "Search".
-//   2. Screen looks up whether a registered user exists with that email.
-//      • Found    → show their name + "Send Request" button.
-//      • Not found → show "No account found" + optional "Invite" action.
-//   3. Tapping "Send Request" writes the friendship doc (status=requested)
-//      and delivers a friend_request notification to the recipient.
+//   1. User enters a username, email or mobile number and taps "Search".
+//   2. Matching accounts are listed (usernames match by prefix; email and
+//      mobile number match exactly). Each result has an "Add" action.
+//   3. Tapping "Add" writes the friendship doc (status=requested) and
+//      delivers a friend_request notification to the recipient.
+//   4. No match for an email address → offer to queue an invite.
 
-enum _SearchState { idle, searching, found, notFound, error }
+enum _SearchState { idle, searching, done, error }
+
+final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
 class AddFriendScreen extends ConsumerStatefulWidget {
   const AddFriendScreen({super.key});
@@ -132,31 +148,58 @@ class AddFriendScreen extends ConsumerStatefulWidget {
 
 class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
   final _form = GlobalKey<FormState>();
-  final _emailCtrl = TextEditingController();
+  final _queryCtrl = TextEditingController();
 
   _SearchState _state = _SearchState.idle;
-  bool _sending = false;
-
-  // Result of the user lookup
-  String? _foundName;
-  String? _foundUid;
+  List<UserSearchResult> _results = const [];
+  String _searchedQuery = '';
   String? _errorMsg;
+  String? _sendingTo; // uid being sent to, or '' for an email invite
 
   @override
   void dispose() {
-    _emailCtrl.dispose();
+    _queryCtrl.dispose();
     super.dispose();
+  }
+
+  void _reset() {
+    if (_state == _SearchState.idle) return;
+    setState(() {
+      _state = _SearchState.idle;
+      _results = const [];
+      _errorMsg = null;
+    });
+  }
+
+  String? _validate(String? value) {
+    final q = value?.trim() ?? '';
+    if (q.isEmpty) return 'Enter a username, email or mobile number';
+    if (q.contains('@') && !q.startsWith('@')) return Validators.email(q);
+    // Same rule as the server: "+…" or 7+ digits is a phone number.
+    if (q.startsWith('+') || RegExp(r'^\d[\d\s-]{6,}$').hasMatch(q)) {
+      return RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(q.replaceAll(RegExp(r'[\s-]'), ''))
+          ? null
+          : 'Include the country code, e.g. +14155552671';
+    }
+    final username = q.startsWith('@') ? q.substring(1) : q;
+    if (!RegExp(r'^[a-zA-Z0-9_.]{3,20}$').hasMatch(username)) {
+      return 'Usernames are 3–20 letters, numbers, dots, or underscores';
+    }
+    return null;
   }
 
   Future<void> _search() async {
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-
     final me = ref.read(currentUserProvider);
     if (me == null) return;
 
-    // Can't add yourself.
-    if (_emailCtrl.text.trim().toLowerCase() == me.email.toLowerCase()) {
+    final query = _queryCtrl.text.trim();
+    final lower = query.toLowerCase();
+    final isSelf = lower == me.email.toLowerCase() ||
+        (me.username != null && lower.replaceFirst('@', '') == me.username) ||
+        (me.phone != null && query.replaceAll(RegExp(r'[\s-]'), '') == me.phone);
+    if (isSelf) {
       setState(() {
         _state = _SearchState.error;
         _errorMsg = "You can't add yourself.";
@@ -166,27 +209,26 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
 
     setState(() {
       _state = _SearchState.searching;
-      _foundName = null;
-      _foundUid = null;
+      _results = const [];
       _errorMsg = null;
     });
 
     try {
-      final result = await ref
-          .read(friendRepositoryProvider)
-          .findUserByEmail(_emailCtrl.text.trim());
-
+      final results = await ref.read(friendRepositoryProvider).searchUsers(query);
       if (!mounted) return;
-      if (result == null) {
-        setState(() => _state = _SearchState.notFound);
-      } else {
+      setState(() {
+        _state = _SearchState.done;
+        _results = results;
+        _searchedQuery = query;
+      });
+    } on UserSearchException catch (e) {
+      if (mounted) {
         setState(() {
-          _state = _SearchState.found;
-          _foundUid = result.uid;
-          _foundName = result.name;
+          _state = _SearchState.error;
+          _errorMsg = e.message;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _state = _SearchState.error;
@@ -196,38 +238,42 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
     }
   }
 
-  Future<void> _sendRequest() async {
+  Future<void> _sendRequest({UserSearchResult? target, String? inviteEmail}) async {
     final me = ref.read(currentUserProvider);
-    if (me == null || _sending) return;
-    setState(() => _sending = true);
+    if (me == null || _sendingTo != null) return;
+    setState(() => _sendingTo = target?.uid ?? '');
 
     try {
-      final result = await ref
-          .read(friendRepositoryProvider)
-          .sendFriendRequest(
+      final result = await ref.read(friendRepositoryProvider).sendFriendRequest(
             senderUid: me.uid,
             senderName: me.displayName,
-            recipientEmail: _emailCtrl.text.trim(),
+            recipientUid: target?.uid,
+            recipientEmail: inviteEmail,
           );
 
       if (!mounted) return;
 
       switch (result) {
         case FriendRequestResult.sent:
-          // Send the in-app notification to the recipient.
-          if (_foundUid != null) {
-            await ref.read(notificationRepositoryProvider).send(
-              toUid: _foundUid!,
-              actorUid: me.uid,
-              actorName: me.displayName,
-              actorEmail: me.email,
-              type: 'friend_request',
-              title: 'Friend request',
-              body: '${me.displayName} wants to add you as a friend.',
-              requestId: FriendRepository.requestDocumentId(me.uid, _foundUid!),
-            );
+          // An email invite can resolve to an account the search did not
+          // show (e.g. signed up meanwhile); the request is still sent.
+          if (target == null) {
+            showToast(context, 'Friend request sent!');
+            Navigator.pop(context);
+            break;
           }
-          showToast(context, 'Friend request sent to $_foundName!');
+          await ref.read(notificationRepositoryProvider).send(
+                toUid: target.uid,
+                actorUid: me.uid,
+                actorName: me.displayName,
+                actorEmail: me.email,
+                type: 'friend_request',
+                title: 'Friend request',
+                body: '${me.displayName} wants to add you as a friend.',
+                requestId: FriendRepository.requestDocumentId(me.uid, target.uid),
+              );
+          if (!mounted) return;
+          showToast(context, 'Friend request sent to ${target.displayName}!');
           Navigator.pop(context);
 
         case FriendRequestResult.alreadyExists:
@@ -238,24 +284,26 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
           );
 
         case FriendRequestResult.invited:
-          showToast(
-            context,
-            "They don't have an account yet — an invite has been queued.",
-          );
+          showToast(context, "They don't have an account yet — an invite has been queued.");
           Navigator.pop(context);
 
         case FriendRequestResult.self:
           showToast(context, "You can't add yourself.", error: true);
+
+        case FriendRequestResult.notFound:
+          showToast(context, 'That account is no longer available.', error: true);
       }
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('sendFriendRequest failed: $e\n$st');
       if (mounted) showToast(context, 'Could not send request. Try again.', error: true);
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) setState(() => _sendingTo = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final searchedEmail = _emailPattern.hasMatch(_searchedQuery) ? _searchedQuery : null;
     return Scaffold(
       appBar: const ScreenBar('Add friend'),
       body: FormScroll(
@@ -263,121 +311,101 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
           // ── Header ──────────────────────────────────────────────────────
           const IconTile(Icons.person_search_rounded, size: 56),
           const SizedBox(height: 16),
-          const Text('Find by email', style: AppText.h2),
+          const Text('Find your friends', style: AppText.h2),
           const SizedBox(height: 6),
           const Text(
-            'Enter your friend\'s email address. If they\'re on ExpenseShare we\'ll send them a friend request.',
+            'Search by username, email address or mobile number. If they\'re on ExpenseShare you can send them a friend request.',
             style: AppText.muted,
           ),
           const SizedBox(height: 28),
 
-          // ── Email field + search button ──────────────────────────────────
+          // ── Unified search field ─────────────────────────────────────────
           Form(
             key: _form,
             child: AppTextField(
-              label: 'Email address',
-              hint: 'friend@example.com',
-              controller: _emailCtrl,
+              label: 'Username, email or mobile number',
+              hint: 'alex_smith · friend@example.com · +14155552671',
+              controller: _queryCtrl,
               keyboardType: TextInputType.emailAddress,
-              prefixIcon: Icons.mail_outline_rounded,
-              validator: Validators.email,
-              onChanged: (_) {
-                if (_state != _SearchState.idle) {
-                  setState(() {
-                    _state = _SearchState.idle;
-                    _foundName = null;
-                    _foundUid = null;
-                    _errorMsg = null;
-                  });
-                }
-              },
+              prefixIcon: Icons.search_rounded,
+              validator: _validate,
+              onChanged: (_) => _reset(),
             ),
           ),
           const SizedBox(height: 16),
+          PrimaryButton(
+            label: 'Search',
+            icon: Icons.search_rounded,
+            loading: _state == _SearchState.searching,
+            onPressed: _state == _SearchState.searching ? null : _search,
+          ),
 
-          // Search button
-          if (_state != _SearchState.found)
-            PrimaryButton(
-              label: 'Search',
-              icon: Icons.search_rounded,
-              loading: _state == _SearchState.searching,
-              onPressed: _state == _SearchState.searching ? null : _search,
+          // ── Results ──────────────────────────────────────────────────────
+          if (_state == _SearchState.done && _results.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text(
+              _results.length == 1 ? '1 match' : '${_results.length} matches',
+              style: AppText.caption,
             ),
-
-          // ── Result cards ─────────────────────────────────────────────────
-          if (_state == _SearchState.found) ...[
-            const SizedBox(height: 20),
-            AppCard(
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: [
-                  AppAvatar(name: _foundName ?? '', size: 52),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _foundName ?? '',
-                          style: AppText.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+            const SizedBox(height: 8),
+            for (final r in _results)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: AppCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: [
+                      AppAvatar(name: r.displayName, size: 44),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(r.displayName, style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            if (r.username != null)
+                              Text('@${r.username}', style: AppText.muted, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ],
                         ),
-                        Text(
-                          _emailCtrl.text.trim(),
-                          style: AppText.muted,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      _sendingTo == r.uid
+                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))
+                          : FilledButton.tonalIcon(
+                              onPressed: _sendingTo != null ? null : () => _sendRequest(target: r),
+                              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                              label: const Text('Add'),
+                            ),
+                    ],
                   ),
-                  const StatusBadge(text: 'Found', color: AppColors.success),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            PrimaryButton(
-              label: 'Send friend request',
-              icon: Icons.person_add_alt_1_rounded,
-              loading: _sending,
-              onPressed: _sending ? null : _sendRequest,
-            ),
-            const SizedBox(height: 10),
-            SecondaryButton(
-              label: 'Search again',
-              onPressed: _sending
-                  ? null
-                  : () => setState(() {
-                        _state = _SearchState.idle;
-                        _foundName = null;
-                        _foundUid = null;
-                      }),
-            ),
           ],
 
-          if (_state == _SearchState.notFound) ...[
+          if (_state == _SearchState.done && _results.isEmpty) ...[
             const SizedBox(height: 20),
             AppCard(
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
-                  const Icon(Icons.person_off_outlined,
-                      size: 44, color: AppColors.slate),
+                  const Icon(Icons.person_off_outlined, size: 44, color: AppColors.slate),
                   const SizedBox(height: 10),
                   const Text('No account found', style: AppText.title),
                   const SizedBox(height: 6),
                   Text(
-                    '${_emailCtrl.text.trim()} isn\'t on ExpenseShare yet.',
+                    searchedEmail != null
+                        ? '$searchedEmail isn\'t on ExpenseShare yet.'
+                        : 'Nobody on ExpenseShare matches "$_searchedQuery".',
                     style: AppText.muted,
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 16),
-                  SecondaryButton(
-                    label: 'Invite via email',
-                    icon: Icons.send_rounded,
-                    onPressed: _sendRequest, // queues a pending invite
-                  ),
+                  if (searchedEmail != null) ...[
+                    const SizedBox(height: 16),
+                    SecondaryButton(
+                      label: _sendingTo == '' ? 'Sending…' : 'Invite via email',
+                      icon: Icons.send_rounded,
+                      onPressed: _sendingTo != null ? null : () => _sendRequest(inviteEmail: searchedEmail),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -386,8 +414,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
           if (_state == _SearchState.error && _errorMsg != null) ...[
             const SizedBox(height: 16),
             Row(children: [
-              const Icon(Icons.error_outline_rounded,
-                  color: AppColors.danger, size: 18),
+              const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

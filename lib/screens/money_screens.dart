@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../providers/auth_providers.dart';
 import '../providers/data_providers.dart';
 import '../widgets/app_widgets.dart';
+import '../providers/currency_provider.dart';
 
 class BalancesScreen extends ConsumerStatefulWidget {
   const BalancesScreen({super.key});
@@ -117,7 +118,7 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            money(v),
+            ref.money(v),
             style: TextStyle(color: c, fontSize: 24, fontWeight: FontWeight.w800),
           ),
         ),
@@ -170,7 +171,7 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
       return;
     }
     if (v > p.balance.abs() + 0.001) {
-      setState(() => _error = 'Amount exceeds outstanding balance of ${money(p.balance)}');
+      setState(() => _error = 'Amount exceeds outstanding balance of ${ref.read(currencyProvider).format(p.balance)}');
       return;
     }
     setState(() {
@@ -179,7 +180,7 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
     });
     await Future.delayed(const Duration(seconds: 1));
     if (!mounted) return;
-    showToast(context, 'Recorded ${money(v)} with ${p.name}');
+    showToast(context, 'Recorded ${ref.read(currencyProvider).format(v)} with ${p.name}');
     Navigator.pop(context);
   }
 
@@ -228,7 +229,7 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 4),
-                Text('Outstanding ${money(p.balance)}', style: AppText.muted),
+                Text('Outstanding ${ref.money(p.balance)}', style: AppText.muted),
               ],
             ),
           ),

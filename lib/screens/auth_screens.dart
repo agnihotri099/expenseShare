@@ -4,6 +4,7 @@ import '../core/auth_widgets.dart';
 import '../core/routes.dart';
 import '../core/theme.dart';
 import '../providers/auth_providers.dart';
+import '../services/auth_repository.dart' show googleOnlyMessage;
 import '../widgets/app_widgets.dart';
 
 // ---------------------------------------------------------------------------
@@ -182,6 +183,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _email = TextEditingController();
   bool _sent = false;
   int _cooldown = 0;
+  bool _googleAccount = false; // this email signs in with Google only
 
   @override
   void dispose() {
@@ -195,6 +197,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         .read(authControllerProvider.notifier)
         .sendPasswordReset(_email.text.trim());
     if (!mounted || result.cancelled) return;
+    if (result.error == googleOnlyMessage) {
+      setState(() => _googleAccount = true);
+      return;
+    }
     if (!result.ok) return showToast(context, result.error!, error: true);
     setState(() {
       _sent = true;
@@ -235,8 +241,34 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   keyboardType: TextInputType.emailAddress,
                   prefixIcon: Icons.mail_outline_rounded,
                   validator: Validators.email,
+                  onChanged: (_) {
+                    if (_googleAccount) setState(() => _googleAccount = false);
+                  },
                 ),
               ),
+              if (_googleAccount) ...[
+                const SizedBox(height: 16),
+                AppCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(children: [
+                        Icon(Icons.g_mobiledata_rounded, size: 30, color: AppColors.primary),
+                        SizedBox(width: 8),
+                        Expanded(child: Text('Google account', style: AppText.title)),
+                      ]),
+                      const SizedBox(height: 8),
+                      const Text(googleOnlyMessage, style: AppText.muted),
+                      const SizedBox(height: 12),
+                      SecondaryButton(
+                        label: 'Back to sign in',
+                        onPressed: () => Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 24),
               PrimaryButton(
                 label: 'Send reset link',

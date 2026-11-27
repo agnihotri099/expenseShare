@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/currency_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/theme.dart';
 
@@ -237,13 +239,13 @@ class StatusBadge extends StatelessWidget {
 }
 
 /// Positive amount = owed to you (green); negative = you owe (red).
-class BalanceText extends StatelessWidget {
+class BalanceText extends ConsumerWidget {
   final double amount;
   final double size;
   const BalanceText(this.amount, {super.key, this.size = 15});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final settled = amount == 0;
     final color = settled ? AppColors.slate : (amount > 0 ? AppColors.success : AppColors.danger);
     return Column(
@@ -252,7 +254,7 @@ class BalanceText extends StatelessWidget {
       children: [
         Text(settled ? 'settled up' : (amount > 0 ? 'owes you' : 'you owe'),
             style: AppText.caption.copyWith(color: color)),
-        Text(settled ? '' : money(amount),
+        Text(settled ? '' : ref.money(amount),
             style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: size)),
       ],
     );

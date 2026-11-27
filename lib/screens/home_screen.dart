@@ -9,6 +9,7 @@ import 'expense_screens.dart' show AddExpenseArgs;
 import 'account_screens.dart';
 import 'friends_screens.dart';
 import 'groups_screens.dart';
+import '../providers/currency_provider.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -67,6 +68,7 @@ class _DashboardTabState extends ConsumerState<DashboardTab> {
     final firstName = name.split(' ').first;
     final friendsAsync = ref.watch(friendsProvider);
     final expensesAsync = ref.watch(myExpensesUiProvider);
+    final unreadCount = ref.watch(unreadNotificationCountProvider);
 
     if (friendsAsync.isLoading || expensesAsync.isLoading) {
       return const SafeArea(child: SkeletonList(count: 7));
@@ -102,7 +104,12 @@ class _DashboardTabState extends ConsumerState<DashboardTab> {
                 ),
                 IconButton.filledTonal(
                   onPressed: () => Navigator.pushNamed(context, Routes.notifications),
-                  icon: const Badge(smallSize: 8, child: Icon(Icons.notifications_none_rounded)),
+                  // Red dot only while there is at least one unread notification.
+                  icon: Badge(
+                    smallSize: 8,
+                    isLabelVisible: unreadCount > 0,
+                    child: const Icon(Icons.notifications_none_rounded),
+                  ),
                 ),
               ],
             ),
@@ -117,7 +124,7 @@ class _DashboardTabState extends ConsumerState<DashboardTab> {
                   const SizedBox(height: 6),
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text('${totals.total >= 0 ? '+' : ''}${money(totals.total)}',
+                    child: Text('${totals.total >= 0 ? '+' : ''}${ref.money(totals.total)}',
                         style: const TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.w800)),
                   ),
                   const SizedBox(height: 4),
@@ -125,9 +132,9 @@ class _DashboardTabState extends ConsumerState<DashboardTab> {
                   const SizedBox(height: 18),
                   Row(
                     children: [
-                      Expanded(child: _pill('You owe', money(totals.owe))),
+                      Expanded(child: _pill('You owe', ref.money(totals.owe))),
                       const SizedBox(width: 10),
-                      Expanded(child: _pill('You are owed', money(totals.owed))),
+                      Expanded(child: _pill('You are owed', ref.money(totals.owed))),
                     ],
                   ),
                 ],
@@ -154,7 +161,7 @@ class _DashboardTabState extends ConsumerState<DashboardTab> {
                   leading: IconTile(categoryIcon(e.category)),
                   title: e.title,
                   subtitle: '${e.group} · ${e.date}',
-                  trailing: BalanceText(e.payer == 'You' ? e.amount - e.yourShare : -e.yourShare),
+                  trailing: BalanceText(e.yourNet),
                   onTap: () => Navigator.pushNamed(context, Routes.expenseDetails, arguments: e.id),
                 ),
           ],

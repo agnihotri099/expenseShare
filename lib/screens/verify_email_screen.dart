@@ -54,7 +54,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       if (!mounted) return;
       if (user != null && user.emailVerified) {
         showToast(context, 'Email verified. Welcome!');
-        Navigator.pushNamedAndRemoveUntil(context, Routes.home, (_) => false);
+        Navigator.pushNamedAndRemoveUntil(context, Routes.forUser(user), (_) => false);
       } else if (!silent) {
         showToast(context, 'Not verified yet. Open the link in your email first.', error: true);
       }
