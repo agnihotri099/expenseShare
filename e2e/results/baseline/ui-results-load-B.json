@@ -1,0 +1,79 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T19:02:15.987464",
+  "steps": [
+    {
+      "id": "B01",
+      "title": "Login as seeded user → dashboard (login latency)",
+      "ms": 28726,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "TimeoutException: Timed out after 25s waiting for text \"Total balance\" | visible: Welcome back / Sign in to continue splitting expenses. / Email, username or mobile number / Email, Username or Mobile Number / Password / Enter your password / Remember me / Forgot password? / or continue with / Continue with Google / Don't have an account?  / Create Account",
+      "screenshot": "FAIL_B01.png"
+    },
+    {
+      "id": "B02",
+      "title": "Dashboard shows the user's real expense (Groceries) from Firestore",
+      "ms": 10059,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "TimeoutException: Timed out after 10s waiting for text containing Flat | visible: Welcome back / Sign in to continue splitting expenses. / Email, username or mobile number / Email, Username or Mobile Number / Password / Enter your password / Remember me / Forgot password? / or continue with / Continue with Google / Don't have an account?  / Create Account",
+      "screenshot": "FAIL_B02.png"
+    },
+    {
+      "id": "B03",
+      "title": "Groups tab lists the group \"Flat\"",
+      "ms": 8345,
+      "status": "slow",
+      "budgetMs": 2500,
+      "error": "Took 8345 ms, budget 2500 ms",
+      "screenshot": "SLOW_B03.png"
+    },
+    {
+      "id": "B04",
+      "title": "Friends tab lists Alice and Bob",
+      "ms": 247,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B05",
+      "title": "Profile tab renders",
+      "ms": 202,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B06",
+      "title": "Group screen loads the group expense list for a member who is NOT in every expense",
+      "ms": 2031,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B07",
+      "title": "Back to home from group screen",
+      "ms": 86,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B08",
+      "title": "Notification bell opens the inbox with the \"New expense\" notification",
+      "ms": 295,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    }
+  ]
+}

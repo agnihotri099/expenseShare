@@ -247,6 +247,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
       final result = await ref.read(friendRepositoryProvider).sendFriendRequest(
             senderUid: me.uid,
             senderName: me.displayName,
+            senderEmail: me.email,
             recipientUid: target?.uid,
             recipientEmail: inviteEmail,
           );
@@ -262,16 +263,6 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
             Navigator.pop(context);
             break;
           }
-          await ref.read(notificationRepositoryProvider).send(
-                toUid: target.uid,
-                actorUid: me.uid,
-                actorName: me.displayName,
-                actorEmail: me.email,
-                type: 'friend_request',
-                title: 'Friend request',
-                body: '${me.displayName} wants to add you as a friend.',
-                requestId: FriendRepository.requestDocumentId(me.uid, target.uid),
-              );
           if (!mounted) return;
           showToast(context, 'Friend request sent to ${target.displayName}!');
           Navigator.pop(context);

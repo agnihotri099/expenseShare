@@ -1,0 +1,43 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T20:06:04.674306",
+  "steps": [
+    {
+      "id": "D00",
+      "title": "Create \"Lunch\" 60.00 paid by me with Bob (so Bob owes me)",
+      "ms": 3201,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "D01",
+      "title": "Open Balances and pick a friend to settle with",
+      "ms": 730,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "D02",
+      "title": "Record a partial payment of 10.00 → settlement stored",
+      "ms": 2932,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "D03",
+      "title": "A friend who owes ME cannot be \"paid\" by me: the payer records it (clear message, nothing written)",
+      "ms": 627,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    }
+  ]
+}

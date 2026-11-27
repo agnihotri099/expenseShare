@@ -158,15 +158,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             senderName: req.friendName,
             senderEmail: req.friendEmail,
           );
-      // Send confirmation notification back to the requester.
-      await ref.read(notificationRepositoryProvider).send(
-            toUid: req.ownerUid,
-            actorUid: me.uid,
-            actorName: me.displayName,
-            type: 'friend',
-            title: 'Friend request accepted',
-            body: '${me.displayName} accepted your friend request.',
-          );
       // Mark this notification as read.
       await ref
           .read(notificationRepositoryProvider)
@@ -360,14 +351,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             senderUid: req.ownerUid,
             senderName: req.friendName,
             senderEmail: req.friendEmail,
-          );
-      await ref.read(notificationRepositoryProvider).send(
-            toUid: req.ownerUid,
-            actorUid: me.uid,
-            actorName: me.displayName,
-            type: 'friend',
-            title: 'Friend request accepted',
-            body: '${me.displayName} accepted your friend request.',
           );
       if (mounted) showToast(context, 'You and ${req.friendName} are now friends!');
     } catch (_) {

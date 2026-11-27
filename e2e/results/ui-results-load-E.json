@@ -1,0 +1,133 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T20:18:31.803564",
+  "steps": [
+    {
+      "id": "E01",
+      "title": "Open sign-up screen",
+      "ms": 387,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E02",
+      "title": "Weak password is rejected",
+      "ms": 1081,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E03",
+      "title": "Mismatched confirm-password is rejected",
+      "ms": 1142,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E04",
+      "title": "Terms not accepted → blocked with a message",
+      "ms": 591,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E05",
+      "title": "Existing e-mail cannot register again",
+      "ms": 374,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E05b",
+      "title": "After a failed sign-up the user is still on the sign-up form (input not lost)",
+      "ms": 1,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E06",
+      "title": "Valid sign-up → \"Verify your email\" screen",
+      "ms": 15343,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "TimeoutException: Timed out after 15s waiting for text \"Verify your email\" | visible: Welcome back / Sign in to continue splitting expenses. / Email, username or mobile number / Email, Username or Mobile Number / Enter a valid username / Password / Enter your password / Remember me / Forgot password? / Login / or continue with / Continue with Google / Don't have an account?  / Create Account / Create account / Join ExpenseShare and start splitting. / Full name / Your name / Email / you@example.com / Password / Min 8 chars, 1 uppercase, 1 number / Strong / Confirm password / Re-enter password",
+      "screenshot": "FAIL_E06.png"
+    },
+    {
+      "id": "E07",
+      "title": "\"I've verified\" BEFORE verifying does not let the user in",
+      "ms": 20060,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "TimeoutException: Timed out after 20s waiting for text \"I've verified my email\" | visible: Welcome back / Sign in to continue splitting expenses. / Email, username or mobile number / Email, Username or Mobile Number / Enter a valid username / Password / Enter your password / Remember me / Forgot password? / Login / or continue with / Continue with Google / Don't have an account?  / Create Account / Create account / Join ExpenseShare and start splitting. / Full name / Your name / Email / you@example.com / Password / Min 8 chars, 1 uppercase, 1 number / Strong / Confirm password / Re-enter password",
+      "screenshot": "FAIL_E07.png"
+    },
+    {
+      "id": "E08",
+      "title": "After the e-mail link is clicked → username screen",
+      "ms": 12755,
+      "status": "slow",
+      "budgetMs": 4000,
+      "error": "Took 12755 ms, budget 4000 ms",
+      "screenshot": "SLOW_E08.png"
+    },
+    {
+      "id": "E09",
+      "title": "Too-short username is rejected",
+      "ms": 212,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E10",
+      "title": "A username that is already taken is rejected",
+      "ms": 621,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E11",
+      "title": "Valid (mixed-case) username is accepted and the user reaches the dashboard",
+      "ms": 10758,
+      "status": "slow",
+      "budgetMs": 4000,
+      "error": "Took 10758 ms, budget 4000 ms",
+      "screenshot": "SLOW_E11.png"
+    },
+    {
+      "id": "E12",
+      "title": "Brand-new user sees an empty-state dashboard, not an error",
+      "ms": 2,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E13",
+      "title": "Log out returns to login",
+      "ms": 878,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    }
+  ]
+}

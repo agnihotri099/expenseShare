@@ -44,17 +44,15 @@ class AuthController extends Notifier<AuthUiState> {
       final user = await body();
       if (user == null) return const AuthResult(cancelled: true);
       if (syncProfile) {
-        await _syncProfile(user);
-        if (requireActiveAccount) {
-          final profiles = ref.read(userProfileRepositoryProvider);
-          if (profiles is OnboardingProfileRepository) {
-            final onboardingProfiles = profiles as OnboardingProfileRepository;
-            final active = await onboardingProfiles.isAccountActive(user.uid);
-            if (!active) {
-              await _auth.signOut();
-              return const AuthResult(error: 'Your account has been suspended.');
-            }
-          }
+        // Profile sync and the suspended-account check are independent reads: run them concurrently.
+        final profiles = ref.read(userProfileRepositoryProvider);
+        final checkActive = requireActiveAccount && profiles is OnboardingProfileRepository;
+        final sync = _syncProfile(user);
+        final active = checkActive ? (profiles as OnboardingProfileRepository).isAccountActive(user.uid) : Future.value(true);
+        await sync;
+        if (!await active) {
+          await _auth.signOut();
+          return const AuthResult(error: 'Your account has been suspended.');
         }
       }
       return AuthResult(user: user);

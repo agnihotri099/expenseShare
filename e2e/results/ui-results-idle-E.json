@@ -1,0 +1,133 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T20:16:37.471039",
+  "steps": [
+    {
+      "id": "E01",
+      "title": "Open sign-up screen",
+      "ms": 349,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E02",
+      "title": "Weak password is rejected",
+      "ms": 1004,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E03",
+      "title": "Mismatched confirm-password is rejected",
+      "ms": 828,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E04",
+      "title": "Terms not accepted → blocked with a message",
+      "ms": 610,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E05",
+      "title": "Existing e-mail cannot register again",
+      "ms": 408,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E05b",
+      "title": "After a failed sign-up the user is still on the sign-up form (input not lost)",
+      "ms": 1,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E06",
+      "title": "Valid sign-up → \"Verify your email\" screen",
+      "ms": 1001,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E07",
+      "title": "\"I've verified\" BEFORE verifying does not let the user in",
+      "ms": 2364,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E08",
+      "title": "After the e-mail link is clicked → username screen",
+      "ms": 883,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E09",
+      "title": "Too-short username is rejected",
+      "ms": 187,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E10",
+      "title": "A username that is already taken is rejected",
+      "ms": 533,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E11",
+      "title": "Valid (mixed-case) username is accepted and the user reaches the dashboard",
+      "ms": 872,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E12",
+      "title": "Brand-new user sees an empty-state dashboard, not an error",
+      "ms": 2,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E13",
+      "title": "Log out returns to login",
+      "ms": 861,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    }
+  ]
+}

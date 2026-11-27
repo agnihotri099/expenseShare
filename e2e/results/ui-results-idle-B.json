@@ -1,0 +1,88 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T20:04:03.182532",
+  "steps": [
+    {
+      "id": "B01b",
+      "title": "Tap \"Login\" → dashboard visible (login latency only, excludes the 1.8 s splash)",
+      "ms": 3740,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B01",
+      "title": "Login as seeded user → dashboard (login latency)",
+      "ms": 6303,
+      "status": "slow",
+      "budgetMs": 4000,
+      "error": "Took 6303 ms, budget 4000 ms",
+      "screenshot": "SLOW_B01.png"
+    },
+    {
+      "id": "B02",
+      "title": "Dashboard shows the user's real expense (Groceries) from Firestore",
+      "ms": 90,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B03",
+      "title": "Groups tab lists the group \"Flat\"",
+      "ms": 347,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B04",
+      "title": "Friends tab lists Alice and Bob",
+      "ms": 246,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B05",
+      "title": "Profile tab renders",
+      "ms": 200,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B06",
+      "title": "Group screen loads the group expense list for a member who is NOT in every expense",
+      "ms": 1978,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B07",
+      "title": "Back to home from group screen",
+      "ms": 93,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B08",
+      "title": "Notification bell opens the inbox with the \"New expense\" notification",
+      "ms": 230,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    }
+  ]
+}

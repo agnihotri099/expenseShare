@@ -1,0 +1,133 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T18:57:43.511003",
+  "steps": [
+    {
+      "id": "C01",
+      "title": "Add expense: full 4-step flow (Pizza 60.00 with Bob) saves and returns home",
+      "ms": 3635,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C02",
+      "title": "The new expense exists exactly once in Firestore",
+      "ms": 40,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C03",
+      "title": "DOUBLE-TAP on \"Save expense\" creates exactly ONE expense",
+      "ms": 3960,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "Expected: <1>   Actual: <2> double submit duplicated the expense | visible: CC / Good morning / Carol / Total balance / +$45.00 / You are owed overall / You owe / $30.00 / You are owed / $75.00 / Settle up / Balances / Reports / Recent activity / See all / Double Tap Dinner / Friends · Today / owes you / $22.50 / Double Tap Dinner / Friends · Today / owes you / $22.50 / Pizza / Friends · Today",
+      "screenshot": "FAIL_C03.png"
+    },
+    {
+      "id": "C04",
+      "title": "Empty / 1-char description is blocked",
+      "ms": 651,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C05",
+      "title": "101-character description is blocked or capped at 100",
+      "ms": 1025,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C06",
+      "title": "Amount zero (0) is blocked",
+      "ms": 929,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C07",
+      "title": "Amount negative (-5) is blocked",
+      "ms": 1036,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C08",
+      "title": "Amount non-numeric (abc) is blocked",
+      "ms": 1068,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C09",
+      "title": "Amount sub-cent amount that rounds to 0.00 (0.001) is blocked",
+      "ms": 1277,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "Expected: no matching candidates   Actual: _TextWidgetFinder:<Found 1 widget with text \"Who paid the full bill?\": [             Text(\"Who paid the full bill?\", inherit: true, color: Color(alpha: 1.0000, red: 0.3216, green: 0.3922, blue: 0.4667, colorSpace: ColorSpace.sRGB), family: Manrope, size: 14.0, weight: 400, dependencies: [DefaultSelectionStyle, DefaultTextStyle, MediaQuery]), | visible: CC / Good morning / Carol / Total balance / +$45.00 / You are owed overall / You owe / $30.00 / You are owed / $75.00 / Settle up / Balances / Reports / Recent activity / See all / Double Tap Dinner / Friends · Today / owes you / $22.50 / Double Tap Dinner / Friends · Today / owes you / $22.50 / Pizza / Friends · Today",
+      "screenshot": "FAIL_C09.png"
+    },
+    {
+      "id": "C10",
+      "title": "Amount absurdly large amount (99999999999999) is blocked",
+      "ms": 1104,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "Expected: no matching candidates   Actual: _TextWidgetFinder:<Found 1 widget with text \"Who paid the full bill?\": [             Text(\"Who paid the full bill?\", inherit: true, color: Color(alpha: 1.0000, red: 0.3216, green: 0.3922, blue: 0.4667, colorSpace: ColorSpace.sRGB), family: Manrope, size: 14.0, weight: 400, dependencies: [DefaultSelectionStyle, DefaultTextStyle, MediaQuery]), | visible: CC / Good morning / Carol / Total balance / +$45.00 / You are owed overall / You owe / $30.00 / You are owed / $75.00 / Settle up / Balances / Reports / Recent activity / See all / Double Tap Dinner / Friends · Today / owes you / $22.50 / Double Tap Dinner / Friends · Today / owes you / $22.50 / Pizza / Friends · Today",
+      "screenshot": "FAIL_C10.png"
+    },
+    {
+      "id": "C11",
+      "title": "Amount \"Infinity\" pasted (Infinity) is blocked",
+      "ms": 1067,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "Flutter exception: Unsupported operation: Infinity or NaN toInt",
+      "screenshot": "FAIL_C11.png"
+    },
+    {
+      "id": "C12",
+      "title": "Amount \"NaN\" pasted (NaN) is blocked",
+      "ms": 999,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "Flutter exception: Unsupported operation: Infinity or NaN toInt",
+      "screenshot": "FAIL_C12.png"
+    },
+    {
+      "id": "C13",
+      "title": "Unicode / emoji / RTL / 100-char unbroken description renders without layout overflow",
+      "ms": 3544,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C14",
+      "title": "Split evenly: 100.00 between 2 people shows 50.00 each, and 10.00 between 3 reconciles",
+      "ms": 3022,
+      "status": "slow",
+      "budgetMs": 2500,
+      "error": "Took 3022 ms, budget 2500 ms",
+      "screenshot": "SLOW_C14.png"
+    }
+  ]
+}

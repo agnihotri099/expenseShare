@@ -1,0 +1,491 @@
+{
+  "generatedAt": "2026-11-27T13:37:03.138Z",
+  "config": {
+    "users": 50,
+    "onboarded": 50,
+    "groupSize": 10,
+    "expensesPerUser": 3,
+    "runId": "r2hv5"
+  },
+  "environment": {
+    "backend": "Firebase Auth + Firestore emulators (demo-e2e), rules = firestore.rules",
+    "client": "Firebase JS SDK, 1 isolated client per user, single Node process"
+  },
+  "phases": [
+    {
+      "name": "1. onboarding (signup → verify → profile → username) x all users concurrently",
+      "wallMs": 1430.96498,
+      "failures": 0
+    },
+    {
+      "name": "2. open live listeners for every user (expenses, friends, groups, settlements, notifications)",
+      "wallMs": 605.6555410000001,
+      "failures": 0
+    },
+    {
+      "name": "3. friend graph: every user sends 2 requests, then accepts what they received (all concurrent)",
+      "wallMs": 30013.38032,
+      "failures": 0
+    },
+    {
+      "name": "4. create 5 groups of 10 (concurrent)",
+      "wallMs": 392.5829029999986,
+      "failures": 0
+    },
+    {
+      "name": "5. full app journey: 3 expenses per user (equal / subset / multi-payer) with notification fan-out, concurrently",
+      "wallMs": 25405.241011,
+      "failures": 0
+    },
+    {
+      "name": "6. settle up: every user records a payment to a friend (concurrent)",
+      "wallMs": 4988.0679359999995,
+      "failures": 0
+    },
+    {
+      "name": "7. open group details screen for every member (group expenses + group settlements query)",
+      "wallMs": 66.62462600000435,
+      "failures": 50
+    }
+  ],
+  "ops": {
+    "signup": {
+      "ok": 50,
+      "failed": 0,
+      "min": 138.207655,
+      "p50": 157.311588,
+      "p95": 759.440838,
+      "p99": 760.063222,
+      "max": 760.063222,
+      "mean": 259.07317632
+    },
+    "verify_email": {
+      "ok": 50,
+      "failed": 0,
+      "min": 24.35365200000001,
+      "p50": 31.61341699999997,
+      "p95": 300.09865699999995,
+      "p99": 300.578911,
+      "max": 300.578911,
+      "mean": 76.39425416
+    },
+    "profile_create": {
+      "ok": 50,
+      "failed": 0,
+      "min": 379.92963700000007,
+      "p50": 861.6972010000002,
+      "p95": 896.789929,
+      "p99": 900.056225,
+      "max": 900.056225,
+      "mean": 754.3656451800001
+    },
+    "claim_username": {
+      "ok": 50,
+      "failed": 0,
+      "min": 189.90996900000005,
+      "p50": 309.63844099999983,
+      "p95": 342.2174749999999,
+      "p99": 343.31573500000013,
+      "max": 343.31573500000013,
+      "mean": 291.61117613999994
+    },
+    "listener_first_my_expenses": {
+      "ok": 50,
+      "failed": 0,
+      "min": 107.70880899999997,
+      "p50": 154.71444599999995,
+      "p95": 196.47341899999992,
+      "p99": 199.92294399999992,
+      "max": 199.92294399999992,
+      "mean": 152.71552092000002
+    },
+    "listener_first_friends": {
+      "ok": 50,
+      "failed": 0,
+      "min": 109.76414,
+      "p50": 254.78960899999993,
+      "p95": 303.2875059999999,
+      "p99": 389.35561400000006,
+      "max": 389.35561400000006,
+      "mean": 253.32285435999995
+    },
+    "listener_first_groups": {
+      "ok": 50,
+      "failed": 0,
+      "min": 308.66589999999997,
+      "p50": 349.0732620000001,
+      "p95": 386.26749800000016,
+      "p99": 598.1705979999999,
+      "max": 598.1705979999999,
+      "mean": 352.27662691999996
+    },
+    "listener_first_settlements": {
+      "ok": 50,
+      "failed": 0,
+      "min": 391.114912,
+      "p50": 434.2547629999999,
+      "p95": 469.80580299999997,
+      "p99": 602.1323170000001,
+      "max": 602.1323170000001,
+      "mean": 435.47776482
+    },
+    "listener_first_notifications": {
+      "ok": 50,
+      "failed": 0,
+      "min": 474.39500599999974,
+      "p50": 538.4158910000001,
+      "p95": 594.9409230000001,
+      "p99": 604.310643,
+      "max": 604.310643,
+      "mean": 537.0040066799999
+    },
+    "friend_request": {
+      "ok": 100,
+      "failed": 0,
+      "min": 318.74100199999975,
+      "p50": 5916.146611,
+      "p95": 11857.151876,
+      "p99": 12333.716967999999,
+      "max": 12333.716967999999,
+      "mean": 5923.840249869999
+    },
+    "friend_requests_inbox_query": {
+      "ok": 50,
+      "failed": 0,
+      "min": 16.119133999996848,
+      "p50": 83.73845699999947,
+      "p95": 144.33826399999816,
+      "p99": 148.97629999999845,
+      "max": 148.97629999999845,
+      "mean": 82.8442928399997
+    },
+    "friend_accept": {
+      "ok": 100,
+      "failed": 0,
+      "min": 230.72487199999887,
+      "p50": 5731.931147000003,
+      "p95": 9556.115539000002,
+      "p99": 10794.917691000002,
+      "max": 10794.917691000002,
+      "mean": 5331.79614484
+    },
+    "group_create": {
+      "ok": 5,
+      "failed": 0,
+      "min": 92.35194099999717,
+      "p50": 234.96351199999845,
+      "p95": 392.2427060000009,
+      "p99": 392.2427060000009,
+      "max": 392.2427060000009,
+      "mean": 240.24671799999925
+    },
+    "propagation_expense_to_other_user": {
+      "ok": 600,
+      "failed": 0,
+      "min": 42.4059569999954,
+      "p50": 211.84959900000104,
+      "p95": 311.6571859999967,
+      "p99": 338.1231160000025,
+      "max": 385.75955299999623,
+      "mean": 213.29343154499995
+    },
+    "expense_create_with_notifications": {
+      "ok": 150,
+      "failed": 0,
+      "min": 198.9810559999969,
+      "p50": 8000.842811999999,
+      "p95": 10702.385064000002,
+      "p99": 24467.075663000003,
+      "max": 24482.749289,
+      "mean": 7997.8837469333375
+    },
+    "settlement_create": {
+      "ok": 50,
+      "failed": 0,
+      "min": 4802.2469710000005,
+      "p50": 4895.491202999998,
+      "p95": 4979.496343999999,
+      "p99": 4986.371197,
+      "max": 4986.371197,
+      "mean": 4893.72929756
+    },
+    "group_screen_expenses_query": {
+      "ok": 0,
+      "failed": 50,
+      "min": null,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null,
+      "mean": null
+    }
+  },
+  "totals": {
+    "ops": 1555,
+    "failed": 50
+  },
+  "clientEventLoopLagMs": {
+    "p50": 10.141695,
+    "p99": 23.953407,
+    "max": 301.465599
+  },
+  "listenerErrors": [],
+  "groupScreenErrors": [
+    {
+      "user": 7,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 38,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 27,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 23,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 29,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 48,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 41,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 11,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 33,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 39,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 43,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 36,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 45,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 44,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 37,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 14,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 24,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 19,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 34,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 26,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 31,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 25,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 5,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 0,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 15,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 10,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 16,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 17,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 12,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 9,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 6,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 2,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 4,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 13,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 3,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 1,
+      "group": "Group 0",
+      "code": "permission-denied"
+    },
+    {
+      "user": 35,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 30,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 21,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 22,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 42,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 46,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 18,
+      "group": "Group 1",
+      "code": "permission-denied"
+    },
+    {
+      "user": 28,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 49,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 32,
+      "group": "Group 3",
+      "code": "permission-denied"
+    },
+    {
+      "user": 47,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 40,
+      "group": "Group 4",
+      "code": "permission-denied"
+    },
+    {
+      "user": 20,
+      "group": "Group 2",
+      "code": "permission-denied"
+    },
+    {
+      "user": 8,
+      "group": "Group 0",
+      "code": "permission-denied"
+    }
+  ],
+  "errorBreakdown": {
+    "group_screen_expenses_query:permission-denied": 50
+  },
+  "propagationMs": {
+    "count": 600
+  }
+}

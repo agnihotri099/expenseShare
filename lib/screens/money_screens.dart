@@ -162,26 +162,49 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
     final p = _person;
     if (p == null) return;
     final v = double.tryParse(_amount.text);
+    final invalid = Validators.amount(_amount.text);
     if (p.balance == 0) {
       setState(() => _error = 'You are already settled up with ${p.name}');
       return;
     }
-    if (v == null || v <= 0) {
-      setState(() => _error = 'Enter a valid amount');
+    if (v == null || invalid != null) {
+      setState(() => _error = invalid ?? 'Enter a valid amount');
       return;
     }
     if (v > p.balance.abs() + 0.001) {
       setState(() => _error = 'Amount exceeds outstanding balance of ${ref.read(currencyProvider).format(p.balance)}');
       return;
     }
+    final me = ref.read(currentUserProvider);
+    if (me == null || _loading) return;
+    if (p.balance > 0) {
+      // Only the payer can record a payment: nobody can record "X paid me" on someone else's behalf.
+      setState(() => _error = '${p.name} owes you. They record the payment when they pay you.');
+      return;
+    }
     setState(() {
       _error = null;
       _loading = true;
     });
-    await Future.delayed(const Duration(seconds: 1));
-    if (!mounted) return;
-    showToast(context, 'Recorded ${ref.read(currencyProvider).format(v)} with ${p.name}');
-    Navigator.pop(context);
+    try {
+      final cents = (v * 100).round();
+      await ref.read(settlementRepositoryProvider).recordSettlement(
+            fromUid: me.uid,
+            fromName: me.displayName,
+            toUid: p.id,
+            toName: p.name,
+            amount: cents / 100,
+          );
+      if (!mounted) return;
+      showToast(context, 'Recorded ${ref.read(currencyProvider).format(cents / 100)} with ${p.name}');
+      Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = "Couldn't record the payment. Check your connection and try again.");
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override

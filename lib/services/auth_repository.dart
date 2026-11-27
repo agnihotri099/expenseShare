@@ -98,9 +98,13 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
   /// accounts are rejected with [googleOnlyMessage].
   Future<String?> _resolvePasswordLogin(String identifier, {required bool isEmail}) async {
     try {
-      final result = await _identifierFunctions.call('resolveLoginIdentifier', {
-        'identifier': identifier.toLowerCase(),
-      });
+      final result = await _identifierFunctions.call(
+        'resolveLoginIdentifier',
+        {'identifier': identifier.toLowerCase()},
+        // E-mail login does not depend on this check (Firebase Auth still validates the password), so don't
+        // make people wait long when the Functions host is slow or unreachable.
+        timeout: isEmail ? const Duration(milliseconds: 2500) : const Duration(seconds: 8),
+      );
       return result['email'] as String?;
     } on IdentifierFunctionException catch (e) {
       if (e.code == 'FAILED_PRECONDITION') throw AuthFailure(e.message, 'google-account');
@@ -110,7 +114,7 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
       if (isEmail &&
           // RESOURCE_EXHAUSTED: shared IPs must not lock people out of email
           // login; Firebase Auth applies its own brute-force protection.
-          const {'functions-not-deployed', 'UNKNOWN', 'INTERNAL', 'INVALID_ARGUMENT', 'NOT_FOUND', 'RESOURCE_EXHAUSTED'}
+          const {'functions-not-deployed', 'timeout', 'UNKNOWN', 'INTERNAL', 'INVALID_ARGUMENT', 'NOT_FOUND', 'RESOURCE_EXHAUSTED'}
               .contains(e.code)) {
         return identifier;
       }
@@ -219,8 +223,8 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
           throw const AuthFailure('Could not read your verified email. Sign in again and retry.', 'missing-email');
         }
         final normalized = username.trim().toLowerCase();
-        if (!RegExp(r'^[a-z0-9_.]{3,20}$').hasMatch(normalized)) {
-          throw const AuthFailure('Use 3–20 letters, numbers, dots, or underscores.', 'invalid-username');
+        if (!RegExp(r'^[a-z0-9_]{3,20}$').hasMatch(normalized)) {
+          throw const AuthFailure('Use 3–20 letters, numbers, or underscores.', 'invalid-username');
         }
 
         final usernameRef = _firestore.collection('usernames').doc(normalized);

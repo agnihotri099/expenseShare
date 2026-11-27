@@ -1,0 +1,79 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T20:09:45.871404",
+  "steps": [
+    {
+      "id": "B01",
+      "title": "Login as seeded user → dashboard (login latency)",
+      "ms": 29251,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "TimeoutException: Timed out after 25s waiting for text \"Total balance\" | visible: Groups / Search friends / Friends / CC / Carol Clark / carol.ui@e2e.test / @carol_ui / No phone linked / Edit profile / Notifications / Transaction history / Reports & analytics / Currency / Settings / Log out / Profile / Home / Groups / Friends / Profile / Add expense",
+      "screenshot": "FAIL_B01.png"
+    },
+    {
+      "id": "B02",
+      "title": "Dashboard shows the user's real expense (Groceries) from Firestore",
+      "ms": 10066,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "TimeoutException: Timed out after 10s waiting for text containing Flat | visible: Groups / Search friends / Friends / CC / Carol Clark / carol.ui@e2e.test / @carol_ui / No phone linked / Edit profile / Notifications / Transaction history / Reports & analytics / Currency / Settings / Log out / Profile / Home / Groups / Friends / Profile / Add expense",
+      "screenshot": "FAIL_B02.png"
+    },
+    {
+      "id": "B03",
+      "title": "Groups tab lists the group \"Flat\"",
+      "ms": 20185,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "TimeoutException: Timed out after 20s waiting for text \"Flat\" | visible: Groups / Search friends / Friends / CC / Carol Clark / carol.ui@e2e.test / @carol_ui / No phone linked / Edit profile / Notifications / Transaction history / Reports & analytics / Currency / Settings / Log out / Profile / Home / Groups / Friends / Profile / Add expense",
+      "screenshot": "FAIL_B03.png"
+    },
+    {
+      "id": "B04",
+      "title": "Friends tab lists Alice and Bob",
+      "ms": 20163,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "TimeoutException: Timed out after 20s waiting for text \"Alice Anders\" | visible: Groups / Search friends / Friends / CC / Carol Clark / carol.ui@e2e.test / @carol_ui / No phone linked / Edit profile / Notifications / Transaction history / Reports & analytics / Currency / Settings / Log out / Profile / Home / Groups / Friends / Profile / Add expense",
+      "screenshot": "FAIL_B04.png"
+    },
+    {
+      "id": "B05",
+      "title": "Profile tab renders",
+      "ms": 289,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B06",
+      "title": "Group screen loads the group expense list for a member who is NOT in every expense",
+      "ms": 2344,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B07",
+      "title": "Back to home from group screen",
+      "ms": 117,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B08",
+      "title": "Notification bell opens the inbox with the \"New expense\" notification",
+      "ms": 323,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    }
+  ]
+}

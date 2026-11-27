@@ -7,6 +7,7 @@ import '../models/firestore_models.dart';
 import '../models/models.dart';
 import '../providers/auth_providers.dart';
 import '../providers/data_providers.dart';
+import '../services/group_repository.dart';
 import '../widgets/app_widgets.dart';
 import 'home_screen.dart' show categoryIcon;
 import 'expense_screens.dart' show AddExpenseArgs;
@@ -100,6 +101,10 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     }
     final me = ref.read(currentUserProvider);
     if (me == null) return;
+    if (_selected.length > GroupRepository.maxMembersPerWrite - 1) {
+      showToast(context, 'Choose up to ${GroupRepository.maxMembersPerWrite - 1} friends now; you can add more later.', error: true);
+      return;
+    }
     setState(() => _loading = true);
     try {
       final memberInfo = <String, GroupMemberInfo>{me.uid: GroupMemberInfo(me.displayName, me.email)};
@@ -135,6 +140,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             child: AppTextField(
               label: 'Group name',
               hint: 'e.g. Goa Trip',
+              maxLength: 50,
               controller: _name,
               prefixIcon: Icons.edit_outlined,
               validator: (v) {
@@ -200,7 +206,7 @@ class GroupDetailsScreen extends ConsumerWidget {
         IconButton(icon: const Icon(Icons.people_alt_rounded), onPressed: () => Navigator.pushNamed(context, Routes.groupMembers, arguments: g)),
         PopupMenuButton<String>(
           onSelected: (v) {
-            if (v == 'leave') _confirmLeave(context);
+            if (v == 'leave') _confirmLeave(context, ref, g);
           },
           itemBuilder: (_) => const [PopupMenuItem(value: 'leave', child: Text('Leave group', style: TextStyle(color: AppColors.danger)))],
         ),
@@ -275,7 +281,7 @@ class GroupDetailsScreen extends ConsumerWidget {
     );
   }
 
-  void _confirmLeave(BuildContext context) {
+  void _confirmLeave(BuildContext context, WidgetRef ref, Group group) {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -284,9 +290,22 @@ class GroupDetailsScreen extends ConsumerWidget {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              showToast(context, 'Settle your balance before leaving', error: true);
+              if (group.balance.abs() > 0.004) {
+                showToast(context, 'Settle your balance before leaving', error: true);
+                return;
+              }
+              final me = ref.read(currentUserProvider);
+              if (me == null) return;
+              try {
+                await ref.read(groupRepositoryProvider).removeMember(groupId: group.id, uid: me.uid);
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                showToast(context, 'You left ${group.name}');
+              } catch (_) {
+                if (context.mounted) showToast(context, "Couldn't leave the group. Try again.", error: true);
+              }
             },
             child: const Text('Leave', style: TextStyle(color: AppColors.danger)),
           ),

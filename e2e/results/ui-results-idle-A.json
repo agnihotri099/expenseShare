@@ -1,0 +1,61 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T20:03:28.609477",
+  "steps": [
+    {
+      "id": "A01",
+      "title": "Cold start → splash → onboarding appears",
+      "ms": 1953,
+      "status": "pass",
+      "budgetMs": 6000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "A02",
+      "title": "Skip onboarding → login screen",
+      "ms": 990,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "A03",
+      "title": "Empty login is blocked with validation messages",
+      "ms": 342,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "A04",
+      "title": "Wrong password shows an error and stays on login",
+      "ms": 785,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "A05",
+      "title": "Unknown account shows an error and stays on login",
+      "ms": 1127,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "A06",
+      "title": "Login with e-mail containing spaces/upper-case still works",
+      "ms": 2637,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    }
+  ]
+}

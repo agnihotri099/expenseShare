@@ -120,6 +120,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               children: [
                 AppTextField(
                   label: 'Description',
+                  maxLength: 100,
                   hint: 'e.g. Dinner at beach shack',
                   controller: _title,
                   prefixIcon: Icons.notes_rounded,
@@ -568,6 +569,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
   SplitMode _mode = SplitMode.equal;
   final Map<String, TextEditingController> _inputs = {};
   bool _saving = false;
+  bool _submitted = false; // set synchronously: a second tap in the same frame must not start another save
 
   TextEditingController _c(String id) => _inputs.putIfAbsent(id, () => TextEditingController());
 
@@ -630,8 +632,8 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
         SplitMode.equal => '',
       };
 
-  String? _error(ExpenseDraft d) {
-    if (_compute(d) != null) return null;
+  String? _error(ExpenseDraft d, Map<String, double>? computed) {
+    if (computed != null) return null;
     final sum = d.participants.fold<double>(0, (a, p) => a + _val(p.id));
     return switch (_mode) {
       SplitMode.exact => 'Amounts total ${ref.read(currencyProvider).format(sum)} but the bill is ${ref.read(currencyProvider).format(d.amount)}',
@@ -643,7 +645,8 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
 
   Future<void> _save(ExpenseDraft d, Map<String, double> result) async {
     final me = ref.read(currentUserProvider);
-    if (me == null) return;
+    if (me == null || _submitted) return;
+    _submitted = true;
     setState(() => _saving = true);
     try {
       final payer = d.payer ?? Person(me.uid, me.displayName, me.email, 0);
@@ -681,6 +684,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
       showToast(context, d.editingId != null ? 'Expense updated' : 'Expense saved');
       Navigator.popUntil(context, (r) => r.settings.name == Routes.home || r.isFirst);
     } catch (e) {
+      _submitted = false; // allow a retry after a failure
       if (mounted) showToast(context, "Couldn't save expense. Check your connection and try again.", error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -691,7 +695,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
   Widget build(BuildContext context) {
     final d = (ModalRoute.of(context)?.settings.arguments as ExpenseDraft?) ?? ExpenseDraft();
     final result = _compute(d);
-    final err = _error(d);
+    final err = _error(d, result);
     return Scaffold(
       appBar: const ScreenBar('Split expense'),
       body: Column(
@@ -813,6 +817,7 @@ class ExpenseDetailsScreen extends ConsumerWidget {
                     arguments: AddExpenseArgs(editing: e, group: (group != null && group.id.isNotEmpty) ? group : null));
               },
             ),
+            if (e.createdBy == myUid)
             IconButton(
               icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
               onPressed: () => showDialog(

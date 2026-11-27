@@ -2,23 +2,44 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ---------------------------------------------------------------- helpers
     function signedIn() { return request.auth != null; }
     function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
     function emailVerified() { return signedIn() && request.auth.token.email_verified == true; }
-    function validUsername(value) {
-      return value is string && value.matches('^[a-z0-9_.]{3,20}$');
-    }
+    function validUsername(value) { return value is string && value.matches('^[a-z0-9_]{3,20}$'); }
+    function validText(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    // Rejects 0, negatives, NaN (all comparisons false), Infinity and absurd values.
+    function validAmount(a) { return a is number && a > 0 && a <= 10000000; }
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
+    function touches(key) {
+      return key in request.resource.data.diff(resource.data).affectedKeys();
+    }
+    function doc(col, id) { return /databases/$(database)/documents/$(col)/$(id); }
 
+    // Deterministic id shared by both directions of a pair (mirrors FriendRepository.requestDocumentId).
+    function pairMin(a, b) { return a < b ? a : b; }
+    function pairMax(a, b) { return a < b ? b : a; }
+    function requestId(a, b) {
+      return 'request_' + string(pairMin(a, b).size()) + '_' + pairMin(a, b) + '_' + pairMax(a, b);
+    }
+    // True when the caller and [other] have an accepted friendship (one document read).
+    function isFriend(other) {
+      return get(doc('friendships', requestId(request.auth.uid, other))).data.status == 'active';
+    }
+    // Read access to group-scoped documents: a participant, or any member of the group the document belongs to.
+    function canReadGroupScoped(data) {
+      return request.auth.uid in data.memberIds
+        || (data.groupId != null && request.auth.uid in get(doc('groups', data.groupId)).data.memberIds);
+    }
+
+    // ------------------------------------------------------------------ users
     match /users/{uid} {
-      // Any signed-in user may read profiles: the "add friend by email" flow
-      // needs to look up arbitrary users by email to decide whether to link
-      // or create a pending contact. Documents only ever contain public
-      // profile fields (no credentials), so this is an accepted trade-off.
-      allow read: if signedIn();
-      // Profile only: no password or credential fields are accepted.
+      // Single-document reads only: profiles cannot be listed or scanned, so there is no bulk
+      // e-mail / user enumeration. Discovery goes through the rate-limited searchUsers callable.
+      allow get: if signedIn();
+      allow list: if false;
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly([
           'email', 'emailVerified', 'displayName', 'photoUrl', 'phone',
@@ -30,22 +51,20 @@ service cloud.firestore {
         && (!('username' in request.resource.data)
             || (emailVerified()
                 && validUsername(request.resource.data.username)
-                && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid));
+                && getAfter(doc('usernames', request.resource.data.username)).data.uid == uid));
       allow update: if isSelf(uid)
         && onlyChanges(['displayName', 'phone', 'photoUrl', 'defaultCurrency', 'locale',
                         'timezone', 'notificationPrefs', 'emailVerified', 'username', 'updatedAt'])
-        && (!('username' in request.resource.data.diff(resource.data).affectedKeys())
+        && (!touches('username')
             || (emailVerified()
                 && validUsername(request.resource.data.username)
-                && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid))
-        && (!('emailVerified' in request.resource.data.diff(resource.data).affectedKeys())
+                && getAfter(doc('usernames', request.resource.data.username)).data.uid == uid))
+        && (!touches('emailVerified')
             || request.resource.data.emailVerified == request.auth.token.email_verified);
       allow delete: if false;
     }
 
     // Username documents reserve a normalized username for one verified user.
-    // Reads require authentication; registration and ownership changes are atomic
-    // with the corresponding users/{uid}.username update.
     match /usernames/{username} {
       allow get: if signedIn();
       allow list: if false;
@@ -54,90 +73,181 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.createdAt == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
+        && getAfter(doc('users', request.auth.uid)).data.username == username;
       allow update: if emailVerified()
         && validUsername(username)
         && resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.createdAt == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
+        && getAfter(doc('users', request.auth.uid)).data.username == username;
       allow delete: if isSelf(resource.data.uid)
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username != username;
+        && getAfter(doc('users', request.auth.uid)).data.username != username;
     }
 
+    // ------------------------------------------------------------- friendships
+    // Three document shapes:
+    //  1. request  (status 'requested'): id is the deterministic pair id, so a pair can only ever have ONE request;
+    //  2. invite   (status 'pending', friendUid null): invite to an unregistered e-mail, visible to the sender only;
+    //  3. mirror   (status 'active'): written by the ACCEPTOR in the same batch that flips the request to active;
+    //     its id is derived from the request id, so double-taps cannot create duplicates.
     match /friendships/{id} {
-      // A document is visible to the signed-in user if they appear in
-      // memberUids (single-doc reads) OR if they are the ownerUid/friendUid
-      // (collection queries — Firestore evaluates list membership in queries
-      // only when the queried field is in a security-rule condition).
-      // A missing document may be read by id (resource == null) so the
-      // request-creation transaction can check "does it exist yet?".
       allow read: if signedIn()
         && (resource == null
             || request.auth.uid in resource.data.memberUids
             || request.auth.uid == resource.data.ownerUid
             || request.auth.uid == resource.data.friendUid);
-      // Only the sender (ownerUid) may create a request; they must include
-      // themselves in memberUids so security rules can filter the stream.
+
       allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
-        && request.auth.uid in request.resource.data.memberUids;
-      // The sender may update (flip status to active) or delete (decline).
-      // The recipient may also delete the doc (decline from their side).
+        && request.auth.uid in request.resource.data.memberUids
+        && (
+          // 1. request
+          (request.resource.data.status == 'requested'
+            && request.resource.data.friendUid is string
+            && request.resource.data.friendUid != request.auth.uid
+            && request.resource.data.memberUids.size() == 2
+            && request.resource.data.friendUid in request.resource.data.memberUids
+            && id == requestId(request.auth.uid, request.resource.data.friendUid))
+          // 2. invite
+          || (request.resource.data.status == 'pending'
+            && request.resource.data.friendUid == null
+            && request.resource.data.memberUids.size() == 1)
+          // 3. mirror
+          || (request.resource.data.status == 'active'
+            && request.resource.data.requestId is string
+            && request.resource.data.memberUids.size() == 2
+            && id == 'mirror_' + request.resource.data.requestId
+            && get(doc('friendships', request.resource.data.requestId)).data.friendUid == request.auth.uid
+            && get(doc('friendships', request.resource.data.requestId)).data.ownerUid == request.resource.data.friendUid
+            && getAfter(doc('friendships', request.resource.data.requestId)).data.status == 'active')
+        );
+
+      // Only the RECIPIENT can accept; the sender can never flip a request to active.
       allow update: if signedIn()
-        && (request.auth.uid == resource.data.ownerUid
-            || request.auth.uid == resource.data.friendUid);
+        && ((request.auth.uid == resource.data.friendUid
+              && resource.data.status == 'requested'
+              && request.resource.data.status == 'active'
+              && onlyChanges(['status']))
+            || (request.auth.uid == resource.data.ownerUid
+              && request.resource.data.status == resource.data.status
+              && onlyChanges(['friendName', 'friendEmail'])));
       allow delete: if signedIn()
-        && (request.auth.uid == resource.data.ownerUid
-            || request.auth.uid == resource.data.friendUid);
+        && (request.auth.uid == resource.data.ownerUid || request.auth.uid == resource.data.friendUid);
     }
 
+    // ------------------------------------------------------------------ groups
+    // Members can only be added if they are friends of the caller. Rules cannot loop, so the check is unrolled
+    // for at most 9 members per write (the access-call limit); larger groups grow by successive additions.
+    function addedMemberOk(i) {
+      return i >= request.resource.data.memberIds.size()
+        || i < resource.data.memberIds.size()
+        || isFriend(request.resource.data.memberIds[i]);
+    }
+    function createMemberOk(i) {
+      return i >= request.resource.data.memberIds.size()
+        || request.resource.data.memberIds[i] == request.auth.uid
+        || isFriend(request.resource.data.memberIds[i]);
+    }
     match /groups/{id} {
       allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
       allow create: if signedIn()
         && request.auth.uid in request.resource.data.memberIds
-        && request.resource.data.createdBy == request.auth.uid;
+        && request.resource.data.createdBy == request.auth.uid
+        && validText(request.resource.data.name, 2, 50)
+        && request.resource.data.memberIds.size() <= 9
+        && createMemberOk(0) && createMemberOk(1) && createMemberOk(2) && createMemberOk(3) && createMemberOk(4)
+        && createMemberOk(5) && createMemberOk(6) && createMemberOk(7) && createMemberOk(8);
       allow update: if signedIn()
         && request.auth.uid in resource.data.memberIds
-        && request.auth.uid in request.resource.data.memberIds;
+        && (
+          // rename / archive
+          (request.resource.data.memberIds == resource.data.memberIds
+            && onlyChanges(['name', 'type', 'archived']))
+          // add members: append-only, every new member must be the caller's friend
+          || (request.resource.data.memberIds.size() > resource.data.memberIds.size()
+            && request.resource.data.memberIds.size() <= 9
+            && request.resource.data.memberIds[0:resource.data.memberIds.size()] == resource.data.memberIds
+            && request.auth.uid in request.resource.data.memberIds
+            && onlyChanges(['memberIds', 'memberInfo'])
+            && addedMemberOk(1) && addedMemberOk(2) && addedMemberOk(3) && addedMemberOk(4)
+            && addedMemberOk(5) && addedMemberOk(6) && addedMemberOk(7) && addedMemberOk(8))
+          // remove ONE member: only the group admin (creator) may remove others; anyone may leave
+          || (request.resource.data.memberIds.size() == resource.data.memberIds.size() - 1
+            && resource.data.memberIds.toSet().difference(request.resource.data.memberIds.toSet()).size() == 1
+            && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet()).size() == 0
+            && (request.auth.uid == resource.data.createdBy
+                || resource.data.memberIds.toSet().difference(request.resource.data.memberIds.toSet()) == [request.auth.uid].toSet())
+            && onlyChanges(['memberIds', 'memberInfo']))
+        );
       allow delete: if signedIn() && request.auth.uid == resource.data.createdBy;
     }
 
+    // ---------------------------------------------------------------- expenses
     match /expenses/{id} {
-      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      // Participants and every member of the group the expense belongs to.
+      allow read: if signedIn() && canReadGroupScoped(resource.data);
       allow create: if signedIn()
         && request.auth.uid in request.resource.data.memberIds
         && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0;
-      // Edits/soft-deletes: membership can't be forged to exclude the
-      // signed-in user, and the amount must stay a positive number.
+        && request.resource.data.memberIds.size() <= 100
+        && validAmount(request.resource.data.amount)
+        && validText(request.resource.data.description, 2, 100)
+        && (request.resource.data.groupId == null
+            || request.auth.uid in get(doc('groups', request.resource.data.groupId)).data.memberIds);
+      // Edits: any participant may edit the content; only the CREATOR may soft-delete / restore.
       allow update: if signedIn()
         && request.auth.uid in resource.data.memberIds
         && request.auth.uid in request.resource.data.memberIds
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0;
-      allow delete: if false; // use soft delete (update deleted:true) instead.
+        && onlyChanges(['description', 'category', 'amount', 'splitType', 'payers', 'participants',
+                        'memberIds', 'updatedAt', 'deleted'])
+        && validAmount(request.resource.data.amount)
+        && validText(request.resource.data.description, 2, 100)
+        && (!touches('deleted') || resource.data.createdBy == request.auth.uid);
+      allow delete: if false; // soft delete only
     }
 
+    // ------------------------------------------------------------- settlements
+    // Only the PAYER can record a payment (nobody can invent "X paid me").
     match /settlements/{id} {
-      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow read: if signedIn() && canReadGroupScoped(resource.data);
       allow create: if signedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.memberIds.size() == 2
         && request.auth.uid in request.resource.data.memberIds
-        && (request.resource.data.fromUid == request.auth.uid || request.resource.data.toUid == request.auth.uid)
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0;
-      allow update, delete: if false; // settlements are immutable once recorded.
+        && request.resource.data.toUid in request.resource.data.memberIds
+        && validAmount(request.resource.data.amount);
+      allow update, delete: if false; // immutable once recorded
     }
 
-    match /notifications/{uid}/items/{id} {
-      allow read, update, delete: if isSelf(uid);
-      // Fan-out-on-write: any signed-in user may create a notification for
-      // someone else, but only as unread and attributed to themselves.
+    // ----------------------------------------------------------- notifications
+    // A notification may only be written for a real, verifiable event involving both people, with a
+    // deterministic id (`<type>_<entityId>`): a stranger cannot flood an inbox, and one event yields one notification.
+    // One document read per notification: each branch hands the fetched data to a helper.
+    function expenseEventOk(uid, e) { return e.createdBy == request.auth.uid && uid in e.memberIds; }
+    function settleEventOk(uid, s) { return s.fromUid == request.auth.uid && s.toUid == uid; }
+    function requestEventOk(uid, f) { return f.ownerUid == request.auth.uid && f.friendUid == uid && f.status == 'requested'; }
+    function acceptEventOk(uid, f) { return f.friendUid == request.auth.uid && f.ownerUid == uid && f.status == 'active'; }
+    function notifEntityOk(uid, data) {
+      return (data.type == 'expense' && expenseEventOk(uid, getAfter(doc('expenses', data.entityId)).data))
+          || (data.type == 'settle' && settleEventOk(uid, getAfter(doc('settlements', data.entityId)).data))
+          || (data.type == 'friend_request' && requestEventOk(uid, getAfter(doc('friendships', data.entityId)).data))
+          || (data.type == 'friend' && acceptEventOk(uid, getAfter(doc('friendships', data.entityId)).data));
+    }
+    match /notifications/{uid}/items/{nid} {
+      allow read, delete: if isSelf(uid);
+      allow update: if isSelf(uid) && onlyChanges(['read']);
       allow create: if signedIn()
+        && uid != request.auth.uid
         && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.read == false;
+        && request.resource.data.read == false
+        && request.resource.data.entityId is string
+        && nid == request.resource.data.type + '_' + request.resource.data.entityId
+        && validText(request.resource.data.title, 1, 100)
+        && validText(request.resource.data.body, 0, 300)
+        && notifEntityOk(uid, request.resource.data);
     }
 
     match /{document=**} { allow read, write: if false; }

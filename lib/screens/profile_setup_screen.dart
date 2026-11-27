@@ -109,12 +109,13 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
             label: 'Username',
             hint: 'e.g. alex_smith',
             controller: _username,
+            maxLength: 20,
             prefixIcon: Icons.alternate_email_rounded,
             validator: (v) {
               final value = v?.trim() ?? '';
               if (value.isEmpty) return 'Username is required';
-              if (!RegExp(r'^[a-zA-Z0-9_.]{3,20}$').hasMatch(value)) {
-                return 'Use 3–20 letters, numbers, dots, or underscores';
+              if (!RegExp(r'^[a-zA-Z0-9_]{3,20}$').hasMatch(value)) {
+                return 'Use 3–20 letters, numbers, or underscores';
               }
               return null;
             },

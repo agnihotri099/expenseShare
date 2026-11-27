@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/currency_provider.dart';
 import 'package:material_ui/material_ui.dart';
@@ -106,6 +107,8 @@ class AppTextField extends StatelessWidget {
   final int maxLines;
   final bool readOnly;
   final VoidCallback? onTap;
+  /// Hard cap on typed/pasted characters (also enforced by security rules for descriptions).
+  final int? maxLength;
   const AppTextField({
     super.key,
     required this.label,
@@ -120,6 +123,7 @@ class AppTextField extends StatelessWidget {
     this.maxLines = 1,
     this.readOnly = false,
     this.onTap,
+    this.maxLength,
   });
 
   OutlineInputBorder _b(Color c, [double w = 1.5]) => OutlineInputBorder(
@@ -143,6 +147,7 @@ class AppTextField extends StatelessWidget {
           maxLines: maxLines,
           readOnly: readOnly,
           onTap: onTap,
+          inputFormatters: maxLength == null ? null : [LengthLimitingTextInputFormatter(maxLength)],
           autovalidateMode: AutovalidateMode.onUserInteraction,
           style: AppText.body,
           decoration: InputDecoration(
@@ -506,10 +511,17 @@ class Validators {
     }
     return null;
   }
+  /// Largest bill accepted (also enforced by security rules).
+  static const maxAmount = 10000000.0;
+
   static String? amount(String? v) {
-    final n = double.tryParse(v ?? '');
-    if (n == null) return 'Enter a valid amount';
+    final text = (v ?? '').trim();
+    final n = double.tryParse(text);
+    if (n == null || !n.isFinite) return 'Enter a valid amount';
     if (n <= 0) return 'Amount must be greater than 0';
+    if (n > maxAmount) return 'Amount is too large';
+    if (RegExp(r'\.\d{3,}').hasMatch(text)) return 'Use at most 2 decimal places';
+    if ((n * 100).round() == 0) return 'Amount must be at least 0.01';
     return null;
   }
 }

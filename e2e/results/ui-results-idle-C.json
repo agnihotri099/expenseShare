@@ -1,0 +1,160 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T20:05:26.015817",
+  "steps": [
+    {
+      "id": "C01",
+      "title": "Add expense: full 4-step flow (Pizza 60.00 with Bob) saves and returns home",
+      "ms": 2696,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C02",
+      "title": "The new expense exists exactly once in Firestore",
+      "ms": 40,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C15",
+      "title": "An expense created by someone else has NO delete button (edit only)",
+      "ms": 366,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C16",
+      "title": "The creator can delete their own expense (Pizza) and it disappears",
+      "ms": 1518,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C03",
+      "title": "DOUBLE-TAP on \"Save expense\" creates exactly ONE expense",
+      "ms": 3377,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C04",
+      "title": "Empty / 1-char description is blocked",
+      "ms": 880,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C05",
+      "title": "101-character description is blocked or capped at 100",
+      "ms": 1188,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C06",
+      "title": "Amount zero (0) is blocked",
+      "ms": 913,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C07",
+      "title": "Amount negative (-5) is blocked",
+      "ms": 1143,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C08",
+      "title": "Amount non-numeric (abc) is blocked",
+      "ms": 1168,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C09",
+      "title": "Amount sub-cent amount that rounds to 0.00 (0.001) is blocked",
+      "ms": 1193,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C10",
+      "title": "Amount absurdly large amount (99999999999999) is blocked",
+      "ms": 1161,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C11",
+      "title": "Amount \"Infinity\" pasted (Infinity) is blocked",
+      "ms": 1144,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C12",
+      "title": "Amount \"NaN\" pasted (NaN) is blocked",
+      "ms": 1238,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C13",
+      "title": "Unicode / emoji / RTL / 100-char unbroken description renders without layout overflow",
+      "ms": 3475,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C14b",
+      "title": "Split screen renders after tapping \"Next: split\" (app-only latency, no test sleeps)",
+      "ms": 226,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "C14",
+      "title": "Split evenly: 100.00 between 2 people shows 50.00 each, and 10.00 between 3 reconciles",
+      "ms": 2781,
+      "status": "slow",
+      "budgetMs": 2500,
+      "error": "Took 2781 ms, budget 2500 ms",
+      "screenshot": "SLOW_C14.png"
+    }
+  ]
+}
