@@ -184,7 +184,7 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
         final user = cred.user!;
         await user.updateDisplayName(name.trim());
         try {
-          await user.sendEmailVerification();
+          await _sendVerification(user);
         } catch (_) {
           // The account exists; the verification screen offers a resend.
         }
@@ -360,33 +360,67 @@ class FirebaseAuthRepository implements AuthRepository, AccountSetupRepository {
         if (_auth.currentUser?.email?.toLowerCase() == normalized && (_toAppUser(_auth.currentUser)?.isGoogleOnly ?? false)) {
           throw const AuthFailure(googleOnlyMessage, 'google-account');
         }
+        // Preferred path: our own email with a button (sent by a Cloud Function).
         try {
-          await _identifierFunctions.call('checkPasswordResetAllowed', {'email': normalized});
+          await _identifierFunctions.call('sendPasswordResetEmail', {'email': normalized}, timeout: _mailTimeout);
+          return;
         } on IdentifierFunctionException catch (e) {
           if (e.code == 'FAILED_PRECONDITION') throw AuthFailure(e.message, 'google-account');
-          // Fail closed: if the Google-account check could not run, do NOT
-          // send a reset link (it would let Google accounts gain a password).
-          if (const {'functions-not-deployed', 'UNKNOWN', 'INTERNAL', 'NOT_FOUND', 'UNAVAILABLE'}.contains(e.code)) {
-            throw const AuthFailure('Password reset is unavailable right now. Please try again later.', 'reset-check-unavailable');
-          }
-          rethrow;
+          // Rate limits / bad input are real answers; anything else means the
+          // branded sender is not available, so use the built-in email below.
+          if (!_mailFunctionUnavailable.contains(e.code)) rethrow;
         } on SocketException {
           throw const AuthFailure('No internet connection. Check your network and retry.', 'network-request-failed');
         }
-        try {
-          await _auth.sendPasswordResetEmail(email: normalized);
-        } on FirebaseAuthException catch (e) {
-          // Do not reveal whether an account exists for this email.
-          if (e.code == 'user-not-found') return;
-          rethrow;
-        }
+        await _sendBuiltInPasswordReset(normalized);
       });
+
+  /// Fallback: Firebase's own (plain link) reset email. Still gated by the
+  /// Google-account check, and fails closed if that check cannot run.
+  Future<void> _sendBuiltInPasswordReset(String normalized) async {
+    try {
+      await _identifierFunctions.call('checkPasswordResetAllowed', {'email': normalized});
+    } on IdentifierFunctionException catch (e) {
+      if (e.code == 'FAILED_PRECONDITION') throw AuthFailure(e.message, 'google-account');
+      // Fail closed: if the Google-account check could not run, do NOT
+      // send a reset link (it would let Google accounts gain a password).
+      if (const {'functions-not-deployed', 'UNKNOWN', 'INTERNAL', 'NOT_FOUND', 'UNAVAILABLE'}.contains(e.code)) {
+        throw const AuthFailure('Password reset is unavailable right now. Please try again later.', 'reset-check-unavailable');
+      }
+      rethrow;
+    } on SocketException {
+      throw const AuthFailure('No internet connection. Check your network and retry.', 'network-request-failed');
+    }
+    try {
+      await _auth.sendPasswordResetEmail(email: normalized);
+    } on FirebaseAuthException catch (e) {
+      // Do not reveal whether an account exists for this email.
+      if (e.code == 'user-not-found') return;
+      rethrow;
+    }
+  }
+
+  static const _mailTimeout = Duration(seconds: 20);
+  static const _mailFunctionUnavailable = {'functions-not-deployed', 'timeout', 'UNKNOWN', 'INTERNAL', 'NOT_FOUND', 'UNAVAILABLE'};
+
+  /// Verification email: our branded one with a button, else Firebase's built-in.
+  Future<void> _sendVerification(User user) async {
+    try {
+      await _identifierFunctions.call('sendVerificationEmail', {}, idToken: await user.getIdToken(), timeout: _mailTimeout);
+      return;
+    } on IdentifierFunctionException catch (e) {
+      if (!_mailFunctionUnavailable.contains(e.code)) rethrow;
+    } on SocketException {
+      // fall through: the built-in call below reports the network error itself
+    }
+    await user.sendEmailVerification();
+  }
 
   @override
   Future<void> sendEmailVerification() => _guard(() async {
         final user = _auth.currentUser;
         if (user == null) throw const AuthFailure('Please sign in again.', 'no-user');
-        await user.sendEmailVerification();
+        await _sendVerification(user);
       });
 
   @override

@@ -54,7 +54,8 @@ service cloud.firestore {
                 && getAfter(doc('usernames', request.resource.data.username)).data.uid == uid));
       allow update: if isSelf(uid)
         && onlyChanges(['displayName', 'phone', 'photoUrl', 'defaultCurrency', 'locale',
-                        'timezone', 'notificationPrefs', 'emailVerified', 'username', 'updatedAt'])
+                        'timezone', 'notificationPrefs', 'emailVerified', 'username', 'themeMode', 'updatedAt'])
+        && (!touches('themeMode') || request.resource.data.themeMode in ['light', 'dark', 'system'])
         && (!touches('username')
             || (emailVerified()
                 && validUsername(request.resource.data.username)
@@ -155,6 +156,8 @@ service cloud.firestore {
         && request.auth.uid in request.resource.data.memberIds
         && request.resource.data.createdBy == request.auth.uid
         && validText(request.resource.data.name, 2, 50)
+        && (!('currency' in request.resource.data)
+            || request.resource.data.currency in ['USD', 'EUR', 'GBP', 'INR', 'AUD', 'JPY'])
         && request.resource.data.memberIds.size() <= 9
         && createMemberOk(0) && createMemberOk(1) && createMemberOk(2) && createMemberOk(3) && createMemberOk(4)
         && createMemberOk(5) && createMemberOk(6) && createMemberOk(7) && createMemberOk(8);

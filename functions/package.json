@@ -1,11 +1,18 @@
 {
   "name": "expense-share-functions",
   "private": true,
-  "engines": { "node": "22" },
+  "engines": {
+    "node": "22"
+  },
   "main": "index.js",
-  "scripts": { "serve": "firebase emulators:start --only functions", "deploy": "firebase deploy --only functions" },
+  "scripts": {
+    "test": "node --test test/mail.test.js",
+    "serve": "firebase emulators:start --only functions",
+    "deploy": "firebase deploy --only functions"
+  },
   "dependencies": {
     "firebase-admin": "^13.0.0",
-    "firebase-functions": "^6.0.0"
+    "firebase-functions": "^6.0.0",
+    "nodemailer": "^10.6.2"
   }
 }

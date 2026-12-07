@@ -71,6 +71,9 @@ class GroupDoc {
   final Map<String, GroupMemberInfo> memberInfo;
   final String createdBy;
   final DateTime createdAt;
+  /// ISO code chosen when the group was created (immutable). Null for groups
+  /// created before per-group currency: those use the member's primary currency.
+  final String? currency;
 
   const GroupDoc({
     required this.id,
@@ -80,6 +83,7 @@ class GroupDoc {
     required this.memberInfo,
     required this.createdBy,
     required this.createdAt,
+    this.currency,
   });
 
   factory GroupDoc.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -93,6 +97,7 @@ class GroupDoc {
       memberInfo: rawInfo.map((k, v) => MapEntry(k, GroupMemberInfo.fromMap((v as Map).cast<String, dynamic>()))),
       createdBy: d['createdBy'] as String? ?? '',
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      currency: d['currency'] as String?,
     );
   }
 }

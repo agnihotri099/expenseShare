@@ -35,13 +35,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final last = _index == _pages.length - 1;
     return Scaffold(
       body: AuthBackdrop(
+        poster: false,
         child: Column(
           children: [
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: _finish,
-                child: const Text('Skip', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: const Text('Skip', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               ),
             ),
             Expanded(
@@ -51,47 +52,54 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 onPageChanged: (i) => setState(() => _index = i),
                 itemBuilder: (_, i) {
                   final p = _pages[i];
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const SizedBox(height: 24),
-                        Container(
-                          width: 200,
-                          height: 200,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: AppGradients.brand,
-                            boxShadow: AppShadows.glow,
-                          ),
-                          child: Icon(p.$1, size: 88, color: Colors.white),
+                  return LayoutBuilder(
+                    builder: (context, c) => SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: c.maxHeight),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Decorative poster numeral (light blue, never carries meaning).
+                            ExcludeSemantics(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text('0${i + 1}',
+                                    style: AppText.display.copyWith(fontSize: 120, color: AppColors.light, letterSpacing: -4)),
+                              ),
+                            ),
+                            Container(height: 4, width: 56, color: AppColors.cyan),
+                            const SizedBox(height: 20),
+                            Text(p.$2, style: AppText.h1.copyWith(fontSize: 32)),
+                            const SizedBox(height: 12),
+                            Text(p.$3, style: AppText.muted.copyWith(fontSize: 17)),
+                            const SizedBox(height: 24),
+                          ],
                         ),
-                        const SizedBox(height: 48),
-                        Text(p.$2, style: AppText.h1, textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        Text(p.$3, style: AppText.muted.copyWith(fontSize: 16), textAlign: TextAlign.center),
-                      ],
+                      ),
                     ),
                   );
                 },
               ),
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (int i = 0; i < _pages.length; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    width: i == _index ? 28 : 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: i == _index ? AppColors.primary : AppColors.border,
-                      borderRadius: BorderRadius.circular(8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                children: [
+                  Text('0${_index + 1} / 0${_pages.length}', style: AppText.overline.copyWith(color: AppColors.slate)),
+                  const SizedBox(width: 16),
+                  for (int i = 0; i < _pages.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 250),
+                      margin: const EdgeInsets.only(right: 6),
+                      width: i == _index ? 28 : 8,
+                      height: 4,
+                      color: i == _index ? AppColors.accent : AppColors.border,
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
             Padding(
               padding: const EdgeInsets.all(24),

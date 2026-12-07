@@ -119,7 +119,7 @@ class _PhoneLinkSectionState extends ConsumerState<PhoneLinkSection> {
               },
             ),
             const SizedBox(height: 6),
-            const Text('Include your country code. We will text you a 6-digit code.', style: AppText.caption),
+            Text('Include your country code. We will text you a 6-digit code.', style: AppText.caption),
             const SizedBox(height: 16),
             PrimaryButton(
               label: 'Send code',
@@ -132,7 +132,7 @@ class _PhoneLinkSectionState extends ConsumerState<PhoneLinkSection> {
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
-                  const Icon(Icons.phone_iphone_rounded, color: AppColors.primary, size: 20),
+                  Icon(Icons.phone_iphone_rounded, color: AppColors.primary, size: 20),
                   const SizedBox(width: 10),
                   Expanded(child: Text(_phone.text.trim(), style: AppText.body)),
                   TextButton(

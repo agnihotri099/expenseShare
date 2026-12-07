@@ -50,7 +50,7 @@ class CurrencyRepository {
   Future<void> save(String uid, String code) => _db
       .collection('users')
       .doc(uid)
-      .update({'defaultCurrency': code, 'updatedAt': FieldValue.serverTimestamp()});
+      .set({'defaultCurrency': code, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
 }
 
 final currencyRepositoryProvider = Provider<CurrencyRepository>((ref) => CurrencyRepository());
@@ -106,6 +106,13 @@ class CurrencyController extends Notifier<Currency> {
 final currencyProvider = NotifierProvider<CurrencyController, Currency>(CurrencyController.new);
 
 extension CurrencyRef on WidgetRef {
+  /// Formats [v] in a specific currency [code] (e.g. a group's); falls back to
+  /// the primary currency when [code] is null. Rebuilds on primary changes too.
+  String moneyIn(String? code, double v) {
+    final primary = watch(currencyProvider);
+    return (code == null ? primary : Currency.fromCode(code)).format(v);
+  }
+
   /// Formats an amount in the current currency and rebuilds when it changes.
   /// Use only while building; in callbacks use `read(currencyProvider).format`.
   String money(double v) => watch(currencyProvider).format(v);

@@ -21,6 +21,7 @@ class GroupRepository {
     required String type,
     required String createdBy,
     required Map<String, GroupMemberInfo> memberInfo,
+    String? currency,
   }) async {
     // Creator first: security rules verify every OTHER member is the creator's friend.
     final memberIds = [createdBy, ...memberInfo.keys.where((k) => k != createdBy)];
@@ -30,6 +31,7 @@ class GroupRepository {
       'memberIds': memberIds,
       'memberInfo': memberInfo.map((k, v) => MapEntry(k, v.toMap())),
       'createdBy': createdBy,
+      if (currency != null) 'currency': currency,
       'createdAt': FieldValue.serverTimestamp(),
       'archived': false,
     });

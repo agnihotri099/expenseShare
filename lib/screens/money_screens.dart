@@ -37,12 +37,12 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
           return Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                 child: Row(
                   children: [
-                    Expanded(child: _summary('You owe', owe, AppColors.danger)),
-                    const SizedBox(width: 12),
-                    Expanded(child: _summary('You are owed', owed, AppColors.success)),
+                    Expanded(child: _summary('You owe', owe, AppColors.ink)),
+                    Container(width: 1, height: 52, margin: const EdgeInsets.symmetric(horizontal: 12), color: AppColors.border),
+                    Expanded(child: _summary('You are owed', owed, AppColors.accent)),
                   ],
                 ),
               ),
@@ -54,7 +54,7 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
                     spacing: 8,
                     children: [
                       for (final f in ['All', 'You owe', 'Owed to you'])
-                        ChoiceChip(
+                        AppChoiceChip(
                           label: Text(f),
                           selected: _filter == f,
                           onSelected: (_) => setState(() => _filter = f),
@@ -66,11 +66,11 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
               Expanded(
                 child: () {
                   if (friends.isEmpty || friends.every((p) => p.balance == 0)) {
-                    return const StateMessage(
+                    return StateMessage(
                       icon: Icons.verified_rounded,
                       title: 'All settled up',
                       message: 'Nobody owes anything right now.',
-                      color: AppColors.success,
+                      color: AppColors.accent,
                     );
                   }
                   final list = friends.where((p) => switch (_filter) {
@@ -79,7 +79,7 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
                     _ => true,
                   }).toList();
                   if (list.isEmpty) {
-                    return const StateMessage(
+                    return StateMessage(
                       icon: Icons.filter_alt_off_rounded,
                       title: 'Nothing here',
                       message: 'No balances match this filter.',
@@ -109,7 +109,8 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
     );
   }
 
-  Widget _summary(String label, double v, Color c) => AppCard(
+  Widget _summary(String label, double v, Color c) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -117,9 +118,10 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
         const SizedBox(height: 4),
         FittedBox(
           fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
           child: Text(
             ref.money(v),
-            style: TextStyle(color: c, fontSize: 24, fontWeight: FontWeight.w800),
+            style: TextStyle(color: c, fontSize: 28, fontWeight: FontWeight.w800),
           ),
         ),
       ],
@@ -226,21 +228,22 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
     return Scaffold(
       appBar: const ScreenBar('Settle up'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
         children: [
-          AppCard(
-            padding: const EdgeInsets.all(24),
+          Container(
+            padding: const EdgeInsets.only(bottom: 20),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    AppAvatar(name: youPay ? myName : p.name, size: 56),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Icon(Icons.arrow_forward_rounded, color: AppColors.primary),
+                    AppAvatar(name: youPay ? myName : p.name, size: 48),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Icon(Icons.arrow_forward_rounded, color: AppColors.accent),
                     ),
-                    AppAvatar(name: youPay ? p.name : myName, size: 56),
+                    AppAvatar(name: youPay ? p.name : myName, size: 48),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -248,8 +251,7 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
                   p.balance == 0
                       ? 'You are settled up with ${p.name}'
                       : (youPay ? 'You pay ${p.name}' : '${p.name} pays you'),
-                  style: AppText.title,
-                  textAlign: TextAlign.center,
+                  style: AppText.h2,
                 ),
                 const SizedBox(height: 4),
                 Text('Outstanding ${ref.money(p.balance)}', style: AppText.muted),
@@ -274,14 +276,14 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
               ),
             ),
           const SizedBox(height: 20),
-          const Text('Payment method', style: AppText.label),
+          Text('Payment method', style: AppText.label),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               for (final m in ['Cash', 'UPI', 'Bank transfer', 'PayPal'])
-                ChoiceChip(
+                AppChoiceChip(
                   label: Text(m),
                   selected: _method == m,
                   onSelected: (_) => setState(() => _method = m),

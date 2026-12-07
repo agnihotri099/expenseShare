@@ -47,3 +47,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Cloud Functions local config (mail sender address, emulator secrets)
+functions/.env
+functions/.env.*
+functions/.secret.local

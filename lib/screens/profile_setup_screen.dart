@@ -74,6 +74,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
       canPop: false, // Username is mandatory; there is no way back into the app without it.
       child: Scaffold(
         body: AuthBackdrop(
+        poster: false,
           child: FormScroll(
             children: [
               _StepIndicator(current: _usernameDone ? 1 : 0),
@@ -94,11 +95,11 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
   }
 
   List<Widget> _usernameStep(bool busy) => [
-        const IconTile(Icons.alternate_email_rounded, size: 64),
+        IconTile(Icons.alternate_email_rounded, size: 64),
         const SizedBox(height: 24),
-        const Text('Choose a username', style: AppText.h1),
+        Text('Choose a username', style: AppText.h1),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'Your username is how friends find and add you on ExpenseShare. You need one to continue.',
           style: AppText.muted,
         ),
@@ -122,7 +123,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
           ),
         ),
         const SizedBox(height: 6),
-        const Text('Must be unique. Letters are saved in lowercase.', style: AppText.caption),
+        Text('Must be unique. Letters are saved in lowercase.', style: AppText.caption),
         const SizedBox(height: 24),
         PrimaryButton(
           label: 'Continue',
@@ -132,11 +133,11 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
       ];
 
   List<Widget> _phoneStep(bool busy) => [
-        const IconTile(Icons.phone_iphone_rounded, size: 64),
+        IconTile(Icons.phone_iphone_rounded, size: 64),
         const SizedBox(height: 24),
-        const Text('Add your mobile number', style: AppText.h1),
+        Text('Add your mobile number', style: AppText.h1),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'Optional. Friends can find you by number, and you can use it to sign in.',
           style: AppText.muted,
         ),
@@ -157,7 +158,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
             color: AppColors.primary.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(14),
           ),
-          child: const Row(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(Icons.info_outline_rounded, size: 18, color: AppColors.primary),

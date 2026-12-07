@@ -53,18 +53,26 @@ class _FriendsTabState extends ConsumerState<FriendsTab> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
             child: TextField(
               onChanged: (v) => setState(() => _query = v.toLowerCase()),
               decoration: InputDecoration(
                 hintText: 'Search friends',
                 prefixIcon: const Icon(Icons.search_rounded),
                 filled: true,
-                fillColor: AppColors.mist,
-                contentPadding: EdgeInsets.zero,
+                fillColor: AppColors.surface,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+                  borderRadius: BorderRadius.circular(AppRadii.input),
+                  borderSide: BorderSide(color: AppColors.outline, width: 1.25),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.input),
+                  borderSide: BorderSide(color: AppColors.outline, width: 1.25),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.input),
+                  borderSide: BorderSide(color: AppColors.accent, width: 2),
                 ),
               ),
             ),
@@ -95,7 +103,7 @@ class _FriendsTabState extends ConsumerState<FriendsTab> {
                     .where((p) => p.name.toLowerCase().contains(_query))
                     .toList();
                 if (list.isEmpty) {
-                  return const StateMessage(
+                  return StateMessage(
                     icon: Icons.search_off_rounded,
                     title: 'No matches',
                     message: 'Try a different name.',
@@ -300,11 +308,11 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
       body: FormScroll(
         children: [
           // ── Header ──────────────────────────────────────────────────────
-          const IconTile(Icons.person_search_rounded, size: 56),
+          IconTile(Icons.person_search_rounded, size: 56),
           const SizedBox(height: 16),
-          const Text('Find your friends', style: AppText.h2),
+          Text('Find your friends', style: AppText.h2),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Search by username, email address or mobile number. If they\'re on ExpenseShare you can send them a friend request.',
             style: AppText.muted,
           ),
@@ -378,9 +386,9 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
-                  const Icon(Icons.person_off_outlined, size: 44, color: AppColors.slate),
+                  Icon(Icons.person_off_outlined, size: 44, color: AppColors.slate),
                   const SizedBox(height: 10),
-                  const Text('No account found', style: AppText.title),
+                  Text('No account found', style: AppText.title),
                   const SizedBox(height: 6),
                   Text(
                     searchedEmail != null
@@ -405,7 +413,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
           if (_state == _SearchState.error && _errorMsg != null) ...[
             const SizedBox(height: 16),
             Row(children: [
-              const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 18),
+              Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

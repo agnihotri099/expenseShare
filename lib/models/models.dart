@@ -12,7 +12,9 @@ class Group {
   final String type;
   final List<Person> members;
   final double balance;
-  const Group(this.id, this.name, this.type, this.members, this.balance);
+  /// Group currency code; null = legacy group, shown in the user's primary currency.
+  final String? currency;
+  const Group(this.id, this.name, this.type, this.members, this.balance, {this.currency});
 }
 
 class Expense {
@@ -26,8 +28,10 @@ class Expense {
   final double yourShare;
   /// How much the signed-in user paid towards this expense (0 if not a payer).
   final double yourPaid;
+  /// Currency of the group this expense belongs to (null = primary currency).
+  final String? currency;
   const Expense(this.id, this.title, this.category, this.amount, this.payer, this.date, this.group, this.yourShare,
-      {this.yourPaid = 0});
+      {this.yourPaid = 0, this.currency});
 
   /// Net effect on the signed-in user: positive = owed money, negative = owes.
   double get yourNet => yourPaid - yourShare;

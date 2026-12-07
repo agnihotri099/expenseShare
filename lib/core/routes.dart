@@ -64,7 +64,7 @@ class Routes {
     notifications: (_) => const NotificationsScreen(),
     settings: (_) => const SettingsScreen(),
     currency: (_) => const CurrencySettingsScreen(),
-    reports: (_) => const ReportsScreen(),
+    reports: (_) => ReportsScreen(),
     editProfile: (_) => const EditProfileScreen(),
   };
 
