@@ -61,56 +61,6 @@ The images are rendered from the app's screens with demo data, so fonts may diff
   <tr><td><img src="docs/screenshots/dark_home.png" width="200" alt="Home"></td><td><img src="docs/screenshots/dark_tab_groups.png" width="200" alt="Groups"></td><td><img src="docs/screenshots/dark_balances.png" width="200" alt="Balances"></td><td><img src="docs/screenshots/dark_settleup.png" width="200" alt="Settle up"></td></tr>
 </table>
 
-## App flow
-
-### Sign in
-
-```mermaid
-flowchart TD
-    S[Splash] -->|Signed out| O[Onboarding]
-    S -->|Signed in| C
-    O --> L[Login]
-    L <--> R[Sign up]
-    L --> F[Forgot password]
-    L --> C{Signed-in user}
-    R --> C
-    C -->|Email not verified| V[Verify email]
-    V --> C
-    C -->|No username| P[Set up profile]
-    P --> H[Home]
-    C -->|Ready| H
-```
-
-### Add an expense
-
-```mermaid
-flowchart LR
-    H[Home or group] --> A[Description, amount, category]
-    A --> B[Who paid]
-    B --> C[Participants]
-    C --> D[Split: equal, exact, %, shares]
-    D --> E[Balances updated]
-```
-
-### Around the app
-
-```mermaid
-flowchart LR
-    H[Home] --> G[Groups]
-    H --> F[Friends]
-    H --> B[Balances]
-    H --> P[Profile]
-    H --> N[Notifications]
-    G --> CG[Create group]
-    G --> GD[Group details]
-    F --> AF[Add friend]
-    B --> SU[Settle up]
-    P --> TH[Transaction history]
-    P --> RP[Reports]
-    P --> CU[Currency]
-    P --> ST[Settings]
-```
-
 ## Tech stack
 
 | Area | Used |
