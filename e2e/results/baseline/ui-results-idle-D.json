@@ -1,0 +1,25 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T18:58:16.949542",
+  "steps": [
+    {
+      "id": "D01",
+      "title": "Open Balances and pick a friend to settle with",
+      "ms": 840,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "D02",
+      "title": "Record a partial payment of 10.00 → settlement stored",
+      "ms": 2866,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "Expected: <1>   Actual: <0> UI said \"Recorded\" but no settlement document was written | visible: CC / Good morning / Carol / Total balance / $30.00 / You owe overall / You owe / $30.00 / You are owed / $0.00 / Settle up / Balances / Reports / Recent activity / See all / Groceries / Flat · Today / you owe / $30.00 / Flat / 3 members · other / you owe / $30.00 / Groups / Search friends",
+      "screenshot": "FAIL_D02.png"
+    }
+  ]
+}

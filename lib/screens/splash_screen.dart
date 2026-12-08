@@ -52,6 +52,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
     final anim = CurvedAnimation(parent: _c, curve: Curves.easeOutBack);
     return Scaffold(
       body: AuthBackdrop(
+        poster: false,
         child: Center(
           child: FadeTransition(
             opacity: _c,
@@ -62,11 +63,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
                 children: [
                   const BrandMark(size: 96),
                   const SizedBox(height: 24),
-                  const Text('ExpenseShare', style: AppText.h1),
+                  Text('ExpenseShare', style: AppText.h1),
                   const SizedBox(height: 8),
-                  const Text('Split smart. Settle simple.', style: AppText.muted),
+                  Text('Split smart. Settle simple.', style: AppText.muted),
                   const SizedBox(height: 40),
-                  const SizedBox(
+                  SizedBox(
                     width: 28,
                     height: 28,
                     child: CircularProgressIndicator(strokeWidth: 3, color: AppColors.primary),

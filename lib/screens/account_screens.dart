@@ -9,6 +9,7 @@ import '../services/auth_repository.dart';
 import '../widgets/app_widgets.dart';
 import '../widgets/phone_link_section.dart';
 import '../providers/currency_provider.dart';
+import '../providers/theme_provider.dart';
 
 class ProfileTab extends ConsumerWidget {
   const ProfileTab({super.key});
@@ -20,63 +21,52 @@ class ProfileTab extends ConsumerWidget {
     return Scaffold(
       appBar: const ScreenBar('Profile', showBack: false),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
         children: [
-          AppCard(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                AppAvatar(name: user?.displayName ?? 'User', size: 84),
-                const SizedBox(height: 12),
-                Text(
-                  user?.displayName ?? 'User',
-                  style: AppText.h2,
-                  textAlign: TextAlign.center,
-                ),
-                Text(user?.email ?? '', style: AppText.muted),
-                const SizedBox(height: 10),
-                // ── username & phone chips ──────────────────────────────
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppAvatar(name: user?.displayName ?? 'User', size: 72),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (user?.username != null)
-                      _InfoChip(
-                        icon: Icons.alternate_email_rounded,
-                        label: '@${user!.username!}',
-                        color: AppColors.primary,
-                      )
-                    else
-                      _InfoChip(
-                        icon: Icons.alternate_email_rounded,
-                        label: 'No username yet',
-                        color: AppColors.slate,
-                      ),
-                    if (user?.phone != null)
-                      _InfoChip(
-                        icon: Icons.phone_iphone_rounded,
-                        label: user!.phone!,
-                        color: AppColors.success,
-                      )
-                    else
-                      _InfoChip(
-                        icon: Icons.phone_iphone_rounded,
-                        label: 'No phone linked',
-                        color: AppColors.slate,
-                      ),
+                    Text(user?.displayName ?? 'User', style: AppText.h1, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    Text(user?.email ?? '', style: AppText.muted),
                   ],
                 ),
-                const SizedBox(height: 14),
-                TextButton.icon(
-                  onPressed: () => Navigator.pushNamed(context, Routes.editProfile),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Edit profile', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
+          const SizedBox(height: 14),
+          // ── username & phone chips ──────────────────────────────
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              if (user?.username != null)
+                _InfoChip(icon: Icons.alternate_email_rounded, label: '@${user!.username!}', color: AppColors.accent)
+              else
+                _InfoChip(icon: Icons.alternate_email_rounded, label: 'No username yet', color: AppColors.slate),
+              if (user?.phone != null)
+                _InfoChip(icon: Icons.phone_iphone_rounded, label: user!.phone!, color: AppColors.accent)
+              else
+                _InfoChip(icon: Icons.phone_iphone_rounded, label: 'No phone linked', color: AppColors.slate),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+            onPressed: () => Navigator.pushNamed(context, Routes.editProfile),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit profile', style: TextStyle(fontWeight: FontWeight.w700)),
+          )),
           const SizedBox(height: 20),
+          Container(height: 2, color: AppColors.ink),
+          Column(
+              children: [
           _tile(
             context,
             Icons.notifications_none_rounded,
@@ -101,7 +91,9 @@ class ProfileTab extends ConsumerWidget {
             'Currency',
             Routes.currency,
           ),
-          _tile(context, Icons.settings_outlined, 'Settings', Routes.settings),
+          _tile(context, Icons.settings_outlined, 'Settings', Routes.settings, last: true),
+              ],
+            ),
           const SizedBox(height: 16),
           SecondaryButton(
             label: busy.busy == AuthAction.signOut ? 'Signing out…' : 'Log out',
@@ -127,25 +119,12 @@ class ProfileTab extends ConsumerWidget {
     );
   }
 
-  Widget _tile(
-    BuildContext context,
-    IconData icon,
-    String title,
-    String route,
-  ) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      onTap: () => Navigator.pushNamed(context, route),
-      child: ListRow(
-        leading: IconTile(icon, size: 40),
-        title: title,
-        trailing: const Icon(
-          Icons.chevron_right_rounded,
-          color: AppColors.slate,
-        ),
-      ),
-    ),
+  Widget _tile(BuildContext context, IconData icon, String title, String route, {bool last = false}) => ListRow(
+    divider: !last,
+    leading: IconTile(icon, size: 40),
+    title: title,
+    onTap: () => Navigator.pushNamed(context, route),
+    trailing: Icon(Icons.chevron_right_rounded, color: AppColors.slate),
   );
 }
 
@@ -160,9 +139,9 @@ class _InfoChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: color.withValues(alpha: 0.25)),
+      color: AppColors.mist,
+      borderRadius: BorderRadius.circular(AppRadii.badge),
+      border: Border.all(color: color, width: 1.25),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -187,21 +166,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _email = false;
   bool _reminders = true;
   bool _biometric = false;
-  String _theme = 'Light';
 
   Widget _group(String title, List<Widget> children) => Padding(
     padding: const EdgeInsets.only(bottom: 20),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(title, style: AppText.caption),
-        ),
-        AppCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(children: children),
-        ),
+        SectionHeader(title[0] + title.substring(1).toLowerCase()),
+        Column(children: children),
       ],
     ),
   );
@@ -221,7 +193,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       appBar: const ScreenBar('Settings'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
         children: [
           _group('NOTIFICATIONS', [
             _switch(
@@ -245,16 +217,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ]),
           _group('APPEARANCE', [
             Padding(
-              padding: const EdgeInsets.all(12),
-              child: SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 'Light', label: Text('Light')),
-                  ButtonSegment(value: 'Dark', label: Text('Dark')),
-                  ButtonSegment(value: 'System', label: Text('System')),
-                ],
-                selected: {_theme},
-                onSelectionChanged: (s) => setState(() => _theme = s.first),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<ThemeMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: ThemeMode.light, label: Text('Light'), icon: Icon(Icons.light_mode_outlined, size: 18)),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.dark_mode_outlined, size: 18)),
+                    ButtonSegment(value: ThemeMode.system, label: Text('System'), icon: Icon(Icons.brightness_auto_outlined, size: 18)),
+                  ],
+                  selected: {ref.watch(themeModeProvider)},
+                  onSelectionChanged: (s) async {
+                    final ok = await ref.read(themeModeProvider.notifier).setMode(s.first);
+                    if (!ok && context.mounted) showToast(context, 'Could not save your appearance choice', error: true);
+                  },
+                ),
               ),
             ),
           ]),
@@ -266,7 +244,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               (v) => setState(() => _biometric = v),
             ),
             if (googleOnly)
-              const ListTile(
+              ListTile(
                 leading: Icon(Icons.g_mobiledata_rounded, size: 28),
                 title: Text('Signed in with Google', style: AppText.body),
                 subtitle: Text(
@@ -276,21 +254,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               )
             else
               ListTile(
-                title: const Text('Change password', style: AppText.body),
+                title: Text('Change password', style: AppText.body),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.pushNamed(context, Routes.forgot),
               ),
           ]),
           _group('ACCOUNT', [
             ListTile(
-              title: const Text(
+              title: Text(
                 'Delete account',
                 style: TextStyle(
                   color: AppColors.danger,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              leading: const Icon(
+              leading: Icon(
                 Icons.delete_forever_outlined,
                 color: AppColors.danger,
               ),
@@ -311,7 +289,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ]),
-          const Center(
+          Center(
             child: Text('ExpenseShare v1.0.0', style: AppText.caption),
           ),
         ],
@@ -348,7 +326,7 @@ class _CurrencySettingsScreenState extends ConsumerState<CurrencySettingsScreen>
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
         children: [
-          const Text('Primary currency', style: AppText.label),
+          Text('Primary currency', style: AppText.label),
           const SizedBox(height: 8),
           for (final c in currencies)
             RadioListTile<String>(
@@ -359,13 +337,13 @@ class _CurrencySettingsScreenState extends ConsumerState<CurrencySettingsScreen>
               secondary: Text(c[2], style: AppText.title),
               contentPadding: EdgeInsets.zero,
             ),
-          const Divider(color: AppColors.border),
+          Divider(color: AppColors.border),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _multi,
             onChanged: (v) => setState(() => _multi = v),
-            title: const Text('Multi-currency expenses', style: AppText.body),
-            subtitle: const Text(
+            title: Text('Multi-currency expenses', style: AppText.body),
+            subtitle: Text(
               'Amounts convert to your primary currency',
               style: AppText.caption,
             ),
@@ -374,8 +352,8 @@ class _CurrencySettingsScreenState extends ConsumerState<CurrencySettingsScreen>
             contentPadding: EdgeInsets.zero,
             value: _auto,
             onChanged: (v) => setState(() => _auto = v),
-            title: const Text('Auto-update rates', style: AppText.body),
-            subtitle: const Text(
+            title: Text('Auto-update rates', style: AppText.body),
+            subtitle: Text(
               'Last updated 2 hours ago',
               style: AppText.caption,
             ),
@@ -494,7 +472,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Your unique handle. Others can find you by @username.',
               style: AppText.caption,
             ),
@@ -518,7 +496,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               onBusyChanged: (v) => setState(() => _phoneBusy = v),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Used for OTP sign-in, account recovery and so friends can find you.',
               style: AppText.caption,
             ),

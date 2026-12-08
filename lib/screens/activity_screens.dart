@@ -39,7 +39,7 @@ class _TransactionHistoryScreenState
                 for (final f in ['All', 'This month'])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
+                    child: AppChoiceChip(
                       label: Text(f),
                       selected: _filter == f,
                       onSelected: (_) => setState(() => _filter = f),
@@ -69,7 +69,7 @@ class _TransactionHistoryScreenState
                           .toList()
                     : all;
                 if (data.isEmpty) {
-                  return const StateMessage(
+                  return StateMessage(
                     icon: Icons.history_rounded,
                     title: 'No transactions',
                     message: 'Expenses and settlements will appear here.',
@@ -93,8 +93,8 @@ class _TransactionHistoryScreenState
                           leading: IconTile(categoryIcon(e.category)),
                           title: e.title,
                           subtitle:
-                              '${e.payer} paid ${ref.money(e.amount)} · ${e.group}',
-                          trailing: BalanceText(e.yourNet),
+                              '${e.payer} paid ${ref.moneyIn(e.currency, e.amount)} · ${e.group}',
+                          trailing: BalanceText(e.yourNet, currency: e.currency),
                           onTap: () => Navigator.pushNamed(
                             context,
                             Routes.expenseDetails,
@@ -157,15 +157,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             senderUid: req.ownerUid,
             senderName: req.friendName,
             senderEmail: req.friendEmail,
-          );
-      // Send confirmation notification back to the requester.
-      await ref.read(notificationRepositoryProvider).send(
-            toUid: req.ownerUid,
-            actorUid: me.uid,
-            actorName: me.displayName,
-            type: 'friend',
-            title: 'Friend request accepted',
-            body: '${me.displayName} accepted your friend request.',
           );
       // Mark this notification as read.
       await ref
@@ -239,12 +230,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               child: Wrap(
                 spacing: 8,
                 children: [
-                  ChoiceChip(
+                  AppChoiceChip(
                     label: const Text('All'),
                     selected: !_unreadOnly,
                     onSelected: (_) => setState(() => _unreadOnly = false),
                   ),
-                  ChoiceChip(
+                  AppChoiceChip(
                     label: const Text('Unread'),
                     selected: _unreadOnly,
                     onSelected: (_) => setState(() => _unreadOnly = true),
@@ -264,7 +255,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               ),
               data: (data) {
                 if (data.isEmpty) {
-                  return const StateMessage(
+                  return StateMessage(
                     icon: Icons.notifications_off_outlined,
                     title: "You're all caught up",
                     message: 'New activity will show up here.',
@@ -273,7 +264,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 final list =
                     data.where((n) => !_unreadOnly || n.unread).toList();
                 if (list.isEmpty) {
-                  return const StateMessage(
+                  return StateMessage(
                     icon: Icons.mark_email_read_outlined,
                     title: 'No unread notifications',
                     message: 'Everything has been read.',
@@ -304,7 +295,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                           title: n.title,
                           subtitle: '${n.body}\n${n.time}',
                           trailing: n.unread
-                              ? const Icon(Icons.circle,
+                              ? Icon(Icons.circle,
                                   size: 10, color: AppColors.primary)
                               : null,
                         ),
@@ -360,14 +351,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             senderUid: req.ownerUid,
             senderName: req.friendName,
             senderEmail: req.friendEmail,
-          );
-      await ref.read(notificationRepositoryProvider).send(
-            toUid: req.ownerUid,
-            actorUid: me.uid,
-            actorName: me.displayName,
-            type: 'friend',
-            title: 'Friend request accepted',
-            body: '${me.displayName} accepted your friend request.',
           );
       if (mounted) showToast(context, 'You and ${req.friendName} are now friends!');
     } catch (_) {
@@ -442,9 +425,9 @@ class _FriendRequestBanner extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 8, 20, 4),
       decoration: BoxDecoration(
-        color: AppColors.cyan.withValues(alpha: 0.08),
+        color: AppColors.accent.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.cyan.withValues(alpha: 0.25)),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -453,13 +436,13 @@ class _FriendRequestBanner extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(
               children: [
-                const Icon(Icons.person_add_alt_1_rounded,
-                    color: AppColors.cyan, size: 18),
+                Icon(Icons.person_add_alt_1_rounded,
+                    color: AppColors.accent, size: 18),
                 const SizedBox(width: 8),
                 Text(
                   '${requests.length} pending friend '
                   '${requests.length == 1 ? 'request' : 'requests'}',
-                  style: AppText.label.copyWith(color: AppColors.cyan),
+                  style: AppText.label.copyWith(color: AppColors.accent),
                 ),
               ],
             ),
@@ -548,7 +531,7 @@ class _RequestRow extends StatelessWidget {
       GestureDetector(
         onTap: enabled ? onTap : null,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: color.withValues(alpha: enabled ? 0.12 : 0.05),
             borderRadius: BorderRadius.circular(20),
@@ -573,7 +556,7 @@ class _RequestRow extends StatelessWidget {
 }
 
 class ReportsScreen extends ConsumerStatefulWidget {
-  const ReportsScreen({super.key});
+  ReportsScreen({super.key});
 
   @override
   ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
@@ -582,7 +565,7 @@ class ReportsScreen extends ConsumerStatefulWidget {
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   ReportPeriod _period = ReportPeriod.thisMonth;
 
-  static const _palette = [
+  static final _palette = [
     AppColors.primary,
     AppColors.cyan,
     AppColors.accent,
@@ -624,7 +607,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               spacing: 8,
               children: [
                 for (final p in ReportPeriod.values)
-                  ChoiceChip(
+                  AppChoiceChip(
                     label: Text(_label(p)),
                     selected: _period == p,
                     onSelected: (_) => setState(() => _period = p),
@@ -641,7 +624,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     Icons.trending_up_rounded,
                   ),
                 ),
-                const SizedBox(width: 12),
+                Container(width: 1, height: 52, margin: const EdgeInsets.symmetric(horizontal: 12), color: AppColors.border),
                 Expanded(
                   child: _stat(
                     'Your share',
@@ -701,7 +684,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             const SectionHeader('By category'),
             const SizedBox(height: 8),
             if (report.byCategory.isEmpty)
-              const StateMessage(
+              StateMessage(
                 icon: Icons.pie_chart_outline_rounded,
                 title: 'No spending yet',
                 message: 'Add an expense to see your breakdown.',
@@ -751,16 +734,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     );
   }
 
-  Widget _stat(String label, String value, IconData icon) => AppCard(
+  /// Ruled stat: caption over a 28px numeral, no card and no icon blob.
+  Widget _stat(String label, String value, IconData icon) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        IconTile(icon, size: 36),
-        const SizedBox(height: 12),
         Text(label, style: AppText.caption),
+        const SizedBox(height: 4),
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(value, style: AppText.h2),
+          alignment: Alignment.centerLeft,
+          child: Text(value, style: AppText.h1.copyWith(fontWeight: FontWeight.w800)),
         ),
       ],
     ),

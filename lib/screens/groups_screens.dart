@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/auth_widgets.dart';
 import '../core/routes.dart';
 import '../core/theme.dart';
+import '../core/constants.dart';
 import '../models/firestore_models.dart';
 import '../models/models.dart';
 import '../providers/auth_providers.dart';
 import '../providers/data_providers.dart';
+import '../services/group_repository.dart';
 import '../widgets/app_widgets.dart';
 import 'home_screen.dart' show categoryIcon;
 import 'expense_screens.dart' show AddExpenseArgs;
@@ -38,33 +40,25 @@ class GroupsTab extends ConsumerWidget {
               onAction: () => Navigator.pushNamed(context, Routes.createGroup),
             );
           }
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
-            itemCount: data.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, i) {
-              final g = data[i];
-              return AppCard(
-                onTap: () => Navigator.pushNamed(context, Routes.groupDetails, arguments: g),
-                child: Row(
+          // One shared panel with ruled rows instead of a card per group.
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            children: [
+              Column(
                   children: [
-                    IconTile(switch (g.type) { 'Trip' => Icons.flight_takeoff_rounded, 'Home' => Icons.home_rounded, _ => Icons.groups_rounded }, size: 52),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(g.name, style: AppText.title.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
-                          const SizedBox(height: 2),
-                          Text('${g.members.length + 1} members · ${g.type}', style: AppText.muted.copyWith(fontSize: 13)),
-                        ],
+                    for (final g in data)
+                      ListRow(
+                        leading: IconTile(
+                            switch (g.type) { 'Trip' => Icons.flight_takeoff_rounded, 'Home' => Icons.home_rounded, _ => Icons.groups_rounded },
+                            size: 48),
+                        title: g.name,
+                        subtitle: '${g.members.length + 1} members · ${g.type}',
+                        trailing: BalanceText(g.balance, currency: g.currency),
+                        onTap: () => Navigator.pushNamed(context, Routes.groupDetails, arguments: g),
                       ),
-                    ),
-                    BalanceText(g.balance),
                   ],
-                ),
-              );
-            },
+              ),
+            ],
           );
         },
       ),
@@ -83,6 +77,8 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   String _type = 'Trip';
+  /// Chosen currency for this group; null = not touched, so it follows the primary currency.
+  String? _currency;
   final Set<String> _selected = {};
   bool _loading = false;
 
@@ -100,6 +96,10 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     }
     final me = ref.read(currentUserProvider);
     if (me == null) return;
+    if (_selected.length > GroupRepository.maxMembersPerWrite - 1) {
+      showToast(context, 'Choose up to ${GroupRepository.maxMembersPerWrite - 1} friends now; you can add more later.', error: true);
+      return;
+    }
     setState(() => _loading = true);
     try {
       final memberInfo = <String, GroupMemberInfo>{me.uid: GroupMemberInfo(me.displayName, me.email)};
@@ -111,6 +111,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             type: _type,
             createdBy: me.uid,
             memberInfo: memberInfo,
+            currency: _currency ?? ref.read(currencyProvider).code,
           );
       if (!mounted) return;
       showToast(context, 'Group "${_name.text.trim()}" created');
@@ -135,6 +136,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             child: AppTextField(
               label: 'Group name',
               hint: 'e.g. Goa Trip',
+              maxLength: 50,
               controller: _name,
               prefixIcon: Icons.edit_outlined,
               validator: (v) {
@@ -146,22 +148,43 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          const Text('Type', style: AppText.label),
+          Text('Type', style: AppText.label),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             children: [
               for (final t in ['Trip', 'Home', 'Couple', 'Other'])
-                ChoiceChip(label: Text(t), selected: _type == t, onSelected: (_) => setState(() => _type = t)),
+                AppChoiceChip(label: Text(t), selected: _type == t, onSelected: (_) => setState(() => _type = t)),
             ],
           ),
           const SizedBox(height: 24),
-          const Text('Add members', style: AppText.label),
+          Text('Currency', style: AppText.label),
+          const SizedBox(height: 4),
+          Text(
+            'All expenses in this group use this currency and it can\'t be changed later. '
+            'Your primary currency (${ref.watch(currencyProvider).code}) stays in Settings.',
+            style: AppText.caption,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in currencies)
+                AppChoiceChip(
+                  label: Text('${c[0]} · ${c[2]}'),
+                  selected: (_currency ?? ref.watch(currencyProvider).code) == c[0],
+                  onSelected: (_) => setState(() => _currency = c[0]),
+                ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text('Add members', style: AppText.label),
           const SizedBox(height: 4),
           if (friendsAsync.isLoading)
             const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Center(child: CircularProgressIndicator()))
           else if (friends.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Text('Add a friend first — only friends with an ExpenseShare account can join a group.', style: AppText.muted),
             )
@@ -192,7 +215,7 @@ class GroupDetailsScreen extends ConsumerWidget {
     final groupsAsync = ref.watch(groupsProvider);
     final g = groupsAsync.value?.firstWhere((x) => x.id == passed?.id, orElse: () => passed ?? const Group('', '', 'Other', [], 0)) ?? passed;
     if (g == null || g.id.isEmpty) {
-      return const Scaffold(body: StateMessage(icon: Icons.error_outline_rounded, title: 'Group not found', message: 'This group may have been deleted.'));
+      return Scaffold(body: StateMessage(icon: Icons.error_outline_rounded, title: 'Group not found', message: 'This group may have been deleted.'));
     }
     final expensesAsync = ref.watch(groupExpensesUiProvider(g.id));
     return Scaffold(
@@ -200,43 +223,64 @@ class GroupDetailsScreen extends ConsumerWidget {
         IconButton(icon: const Icon(Icons.people_alt_rounded), onPressed: () => Navigator.pushNamed(context, Routes.groupMembers, arguments: g)),
         PopupMenuButton<String>(
           onSelected: (v) {
-            if (v == 'leave') _confirmLeave(context);
+            if (v == 'leave') _confirmLeave(context, ref, g);
           },
-          itemBuilder: (_) => const [PopupMenuItem(value: 'leave', child: Text('Leave group', style: TextStyle(color: AppColors.danger)))],
+          itemBuilder: (_) => [PopupMenuItem(value: 'leave', child: Text('Leave group', style: TextStyle(color: AppColors.danger)))],
         ),
       ]),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
-          AppCard(
-            gradient: AppGradients.deep,
-            padding: const EdgeInsets.all(20),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.band,
+              border: const Border(top: BorderSide(color: AppColors.cyan, width: 3)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(g.balance == 0 ? 'All settled up' : (g.balance > 0 ? 'You are owed' : 'You owe'),
-                    style: AppText.label.copyWith(color: Colors.white70)),
+                Text(
+                    '${g.balance == 0 ? 'All settled up' : (g.balance > 0 ? 'You are owed' : 'You owe')} · ${ref.watch(currencyForGroupProvider(g.id)).code}',
+                    style: AppText.label.copyWith(color: Colors.white.withValues(alpha: 0.92))),
                 const SizedBox(height: 4),
-                Text(ref.money(g.balance), style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w800)),
+                Text(ref.moneyIn(g.currency, g.balance), style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 14),
                 Row(children: [
                   Expanded(
-                    child: FilledButton.tonal(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: AppColors.light, width: 1.5),
+                        minimumSize: const Size(48, 48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.button)),
+                      ),
                       onPressed: () => Navigator.pushNamed(context, Routes.settleUp),
-                      child: const Text('Settle up'),
+                      child: const Text('Settle up', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: FilledButton.tonal(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: AppColors.light, width: 1.5),
+                        minimumSize: const Size(48, 48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.button)),
+                      ),
                       onPressed: () => Navigator.pushNamed(context, Routes.balances),
-                      child: const Text('Balances'),
+                      child: const Text('Balances', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                 ]),
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
           const SizedBox(height: 24),
           const SectionHeader('Expenses'),
           expensesAsync.when(
@@ -244,9 +288,16 @@ class GroupDetailsScreen extends ConsumerWidget {
             error: (e, _) => Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Text('Couldn\'t load expenses: $e', style: AppText.muted)),
             data: (groupExpenses) {
               if (groupExpenses.isEmpty) {
-                return const Padding(
+                return Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Text('No expenses in this group yet. Tap "Add expense" to create one.', style: AppText.muted),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('0', style: TextStyle(color: AppColors.light, fontSize: 72, fontWeight: FontWeight.w800, height: 1)),
+                      SizedBox(height: 6),
+                      Text('No expenses in this group yet. Tap "Add expense" to create one.', style: AppText.muted),
+                    ],
+                  ),
                 );
               }
               return Column(
@@ -255,27 +306,45 @@ class GroupDetailsScreen extends ConsumerWidget {
                     ListRow(
                       leading: IconTile(categoryIcon(e.category)),
                       title: e.title,
-                      subtitle: '${e.payer} paid ${ref.money(e.amount)} · ${e.date}',
-                      trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.slate),
+                      subtitle: '${e.payer} paid ${ref.moneyIn(e.currency, e.amount)} · ${e.date}',
+                      trailing: Icon(Icons.chevron_right_rounded, color: AppColors.slate),
                       onTap: () => Navigator.pushNamed(context, Routes.expenseDetails, arguments: e.id),
                     ),
                 ],
               );
             },
           ),
+              ],
+            ),
+          ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.pushNamed(context, Routes.addExpense, arguments: AddExpenseArgs(group: g)),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add expense'),
+      // Docked full-width bar, same as Home: no floating action button.
+      bottomNavigationBar: Material(
+        color: AppColors.accentFill,
+        child: SafeArea(
+          top: false,
+          child: InkWell(
+            onTap: () => Navigator.pushNamed(context, Routes.addExpense, arguments: AddExpenseArgs(group: g)),
+            child: const SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add_rounded, color: Colors.white),
+                  SizedBox(width: 8),
+                  Text('Add expense', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  void _confirmLeave(BuildContext context) {
+  void _confirmLeave(BuildContext context, WidgetRef ref, Group group) {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -284,11 +353,24 @@ class GroupDetailsScreen extends ConsumerWidget {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              showToast(context, 'Settle your balance before leaving', error: true);
+              if (group.balance.abs() > 0.004) {
+                showToast(context, 'Settle your balance before leaving', error: true);
+                return;
+              }
+              final me = ref.read(currentUserProvider);
+              if (me == null) return;
+              try {
+                await ref.read(groupRepositoryProvider).removeMember(groupId: group.id, uid: me.uid);
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                showToast(context, 'You left ${group.name}');
+              } catch (_) {
+                if (context.mounted) showToast(context, "Couldn't leave the group. Try again.", error: true);
+              }
             },
-            child: const Text('Leave', style: TextStyle(color: AppColors.danger)),
+            child: Text('Leave', style: TextStyle(color: AppColors.danger)),
           ),
         ],
       ),
@@ -303,7 +385,7 @@ class GroupMembersScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final g = (ModalRoute.of(context)?.settings.arguments as Group?);
     if (g == null) {
-      return const Scaffold(body: StateMessage(icon: Icons.error_outline_rounded, title: 'Group not found', message: 'This group may have been deleted.'));
+      return Scaffold(body: StateMessage(icon: Icons.error_outline_rounded, title: 'Group not found', message: 'This group may have been deleted.'));
     }
     final me = ref.watch(currentUserProvider);
     final balancesAsync = ref.watch(groupMemberBalancesProvider(g.id));
@@ -319,14 +401,14 @@ class GroupMembersScreen extends ConsumerWidget {
             leading: AppAvatar(name: me?.displayName ?? 'You'),
             title: 'You',
             subtitle: me?.email ?? '',
-            trailing: const StatusBadge(text: 'Member', color: AppColors.primary),
+            trailing: StatusBadge(text: 'Member', color: AppColors.primary),
           ),
           for (final m in g.members)
             ListRow(
               leading: AppAvatar(name: m.name),
               title: m.name,
               subtitle: m.email,
-              trailing: BalanceText(balances[m.id] ?? 0),
+              trailing: BalanceText(balances[m.id] ?? 0, currency: g.currency),
             ),
         ],
       ),

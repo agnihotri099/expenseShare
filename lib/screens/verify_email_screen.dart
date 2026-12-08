@@ -90,11 +90,12 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     final busy = ref.watch(authControllerProvider);
     return Scaffold(
       body: AuthBackdrop(
+        poster: false,
         child: FormScroll(
           children: [
-            const IconTile(Icons.mark_email_unread_rounded, size: 64),
+            IconTile(Icons.mark_email_unread_rounded, size: 64),
             const SizedBox(height: 24),
-            const Text('Verify your email', style: AppText.h1),
+            Text('Verify your email', style: AppText.h1),
             const SizedBox(height: 8),
             Text(
               'We sent a verification link to ${user?.email ?? 'your email'}. Open it, then come back here.',
@@ -119,7 +120,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text('Tip: check your spam folder if you cannot find the email.', style: AppText.caption),
+            Text('Tip: check your spam folder if you cannot find the email.', style: AppText.caption),
           ],
         ),
       ),

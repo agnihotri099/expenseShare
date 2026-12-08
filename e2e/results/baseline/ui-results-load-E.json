@@ -1,0 +1,133 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T19:05:51.795660",
+  "steps": [
+    {
+      "id": "E01",
+      "title": "Open sign-up screen",
+      "ms": 344,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E02",
+      "title": "Weak password is rejected",
+      "ms": 1137,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E03",
+      "title": "Mismatched confirm-password is rejected",
+      "ms": 1178,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E04",
+      "title": "Terms not accepted → blocked with a message",
+      "ms": 548,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E05",
+      "title": "Existing e-mail cannot register again",
+      "ms": 441,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E05b",
+      "title": "After a failed sign-up the user is still on the sign-up form (input not lost)",
+      "ms": 1,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E06",
+      "title": "Valid sign-up → \"Verify your email\" screen",
+      "ms": 1787,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E07",
+      "title": "\"I've verified\" BEFORE verifying does not let the user in",
+      "ms": 2427,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E08",
+      "title": "After the e-mail link is clicked → username screen",
+      "ms": 897,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E09",
+      "title": "Too-short username is rejected",
+      "ms": 352,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "E10",
+      "title": "A username that is already taken is rejected",
+      "ms": 8415,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "TimeoutException: Timed out after 8s waiting for text containing RegExp: pattern=already taken|taken flags=i | visible: Choose a username / Your username is how friends find and add you on ExpenseShare. You need one to continue. / Username / e.g. alex_smith / Use 3–20 letters, numbers, dots, or underscores / Must be unique. Letters are saved in lowercase. / Continue / Use a different account",
+      "screenshot": "FAIL_E10.png"
+    },
+    {
+      "id": "E11",
+      "title": "Valid (mixed-case) username is accepted and the user reaches the dashboard",
+      "ms": 30214,
+      "status": "fail",
+      "budgetMs": 4000,
+      "error": "TimeoutException: Timed out after 15s waiting for text \"Total balance\" | visible: Choose a username / Your username is how friends find and add you on ExpenseShare. You need one to continue. / Username / e.g. alex_smith / Use 3–20 letters, numbers, dots, or underscores / Must be unique. Letters are saved in lowercase. / Continue / Use a different account",
+      "screenshot": "FAIL_E11.png"
+    },
+    {
+      "id": "E12",
+      "title": "Brand-new user sees an empty-state dashboard, not an error",
+      "ms": 4,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "Expected: exactly one matching candidate   Actual: _TextWidgetFinder:<Found 0 widgets with text \"No expenses yet\": []>    Which: means none were found but one was expected | visible: Choose a username / Your username is how friends find and add you on ExpenseShare. You need one to continue. / Username / e.g. alex_smith / Use 3–20 letters, numbers, dots, or underscores / Must be unique. Letters are saved in lowercase. / Continue / Use a different account",
+      "screenshot": "FAIL_E12.png"
+    },
+    {
+      "id": "E13",
+      "title": "Log out returns to login",
+      "ms": 20055,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "TimeoutException: Timed out after 20s waiting for text \"Profile\" | visible: Choose a username / Your username is how friends find and add you on ExpenseShare. You need one to continue. / Username / e.g. alex_smith / Use 3–20 letters, numbers, dots, or underscores / Must be unique. Letters are saved in lowercase. / Continue / Use a different account",
+      "screenshot": "FAIL_E13.png"
+    }
+  ]
+}

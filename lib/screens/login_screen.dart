@@ -61,11 +61,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: AuthBackdrop(
         child: FormScroll(
           children: [
-            const BrandMark(),
-            const SizedBox(height: 28),
-            const Text('Welcome back', style: AppText.h1),
+            Text('Welcome back', style: AppText.h1),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Sign in to continue splitting expenses.',
               style: AppText.muted,
             ),
@@ -76,18 +74,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 children: [
                   AppTextField(
                     label: 'Email, username or mobile number',
-                    hint: 'Email, Username or Mobile Number',
+                    hint: 'e.g. name@example.com',
                     controller: _email,
                     keyboardType: TextInputType.text,
                     prefixIcon: Icons.person_outline_rounded,
                     validator: (value) {
                       final identifier = value?.trim() ?? '';
-                      if (identifier.isEmpty) return 'Enter your email, username, or mobile number';
-                      if (identifier.contains('@')) return Validators.email(identifier);
-                      if (identifier.startsWith('+') && !RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(identifier)) {
+                      if (identifier.isEmpty)
+                        return 'Enter your email, username, or mobile number';
+                      if (identifier.contains('@'))
+                        return Validators.email(identifier);
+                      if (identifier.startsWith('+') &&
+                          !RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(identifier)) {
                         return 'Enter a valid mobile number with country code';
                       }
-                      if (!identifier.startsWith('+') && !RegExp(r'^[a-zA-Z0-9_.]{3,20}$').hasMatch(identifier)) {
+                      if (!identifier.startsWith('+') &&
+                          !RegExp(r'^[a-zA-Z0-9_.]{3,20}$')
+                              .hasMatch(identifier)) {
                         return 'Enter a valid username';
                       }
                       return null;
@@ -115,30 +118,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Checkbox(
-                  value: _remember,
-                  onChanged: (v) => setState(() => _remember = v ?? false),
-                ),
-                const Flexible(
-                  child: Text(
-                    'Remember me',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.muted,
-                  ),
-                ),
-                Flexible(
-                  child: TextButton(
-                    onPressed: () =>
-                        Navigator.pushNamed(context, Routes.forgot),
-                    child: const Text(
-                      'Forgot password?',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Checkbox(
+                      value: _remember,
+                      onChanged: (v) => setState(() => _remember = v ?? false),
                     ),
+                    Text('Remember me', style: AppText.muted),
+                  ],
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => Navigator.pushNamed(context, Routes.forgot),
+                  child: const Text(
+                    'Forgot password?',
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
@@ -152,12 +151,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             const SizedBox(height: 20),
             Row(
               children: [
-                const Expanded(child: Divider(color: AppColors.border)),
+                Expanded(child: Divider(color: AppColors.border)),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Text('or continue with', style: AppText.caption),
                 ),
-                const Expanded(child: Divider(color: AppColors.border)),
+                Expanded(child: Divider(color: AppColors.border)),
               ],
             ),
             const SizedBox(height: 20),
@@ -171,10 +170,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text("Don't have an account? ", style: AppText.muted),
+                  Text("Don't have an account? ", style: AppText.muted),
                   GestureDetector(
                     onTap: () => Navigator.pushNamed(context, Routes.signup),
-                    child: const Text(
+                    child: Text(
                       'Create Account',
                       style: TextStyle(
                         color: AppColors.primary,

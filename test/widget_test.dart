@@ -272,7 +272,9 @@ void main() {
     await settle();
     expect(container.read(unreadNotificationCountProvider), 0); // empty → no red dot
 
-    await notes.send(toUid: 'u1', actorUid: 'u2', type: 'expense', title: 'New expense', body: 'x');
+    await notes.sendAll([
+      const NotificationInput(toUid: 'u1', actorUid: 'u2', type: 'expense', entityId: 'e1', title: 'New expense', body: 'x'),
+    ]);
     await settle();
     expect(container.read(unreadNotificationCountProvider), 1);
 

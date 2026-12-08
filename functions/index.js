@@ -3,6 +3,9 @@ const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { HttpsError, onCall } = require('firebase-functions/v2/https');
+const { defineSecret, defineString } = require('firebase-functions/params');
+const nodemailer = require('nodemailer');
+const { passwordResetEmail, verificationEmail } = require('./mail');
 
 initializeApp();
 const db = getFirestore();
@@ -111,6 +114,67 @@ exports.checkPasswordResetAllowed = onCall({ region: 'us-central1', maxInstances
   const account = await getUserOrNull(() => auth.getUserByEmail(email));
   if (account && isGoogleOnly(account)) throw new HttpsError('failed-precondition', GOOGLE_ONLY_MESSAGE);
   return { allowed: true };
+});
+
+// ---------------------------------------------------------------------------
+// Branded emails with a button (password reset + email verification).
+//
+// Setup (once):
+//   firebase functions:secrets:set SMTP_URL      e.g. smtps://user:app-password@smtp.gmail.com:465
+//   echo 'MAIL_FROM="ExpenseShare <you@yourdomain.com>"' > functions/.env
+// If either is missing the callables answer UNAVAILABLE and the app falls back
+// to Firebase's built-in (plain link) email, so nobody is left without a mail.
+// ---------------------------------------------------------------------------
+const SMTP_URL = defineSecret('SMTP_URL');
+const MAIL_FROM = defineString('MAIL_FROM', { default: '' });
+
+function mailTransport() {
+  const url = SMTP_URL.value();
+  const from = MAIL_FROM.value();
+  if (!url || !from) throw new HttpsError('unavailable', 'Email sending is not configured.');
+  return { transport: nodemailer.createTransport(url), from };
+}
+
+async function deliver({ transport, from }, to, email) {
+  try {
+    await transport.sendMail({ from, to, subject: email.subject, html: email.html, text: email.text });
+  } catch (error) {
+    console.error('sendMail failed', error?.code || error?.message);
+    throw new HttpsError('unavailable', 'Could not send the email right now. Please try again.');
+  }
+}
+
+/// Sends the password-reset email with a button. Google-only accounts are
+/// refused (they must never gain a local password); unknown addresses succeed
+/// silently so this endpoint does not reveal which emails have accounts.
+exports.sendPasswordResetEmail = onCall({ region: 'us-central1', maxInstances: 10, secrets: [SMTP_URL] }, async (request) => {
+  await enforceLookupRateLimit(request);
+  const email = String(request.data?.email ?? '').trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+    throw new HttpsError('invalid-argument', 'Please enter a valid email address.');
+  }
+  // Per-address cap so nobody can mail-bomb a victim through this endpoint.
+  await enforceLookupRateLimit(request, { key: `reset:${email}`, limit: 5 });
+  const account = await getUserOrNull(() => auth.getUserByEmail(email));
+  if (account && isGoogleOnly(account)) throw new HttpsError('failed-precondition', GOOGLE_ONLY_MESSAGE);
+  if (!account) return { sent: true };
+  const mailer = mailTransport();
+  const url = await auth.generatePasswordResetLink(email);
+  await deliver(mailer, email, passwordResetEmail({ displayName: account.displayName, url }));
+  return { sent: true };
+});
+
+/// Sends the verification email with a button to the signed-in user.
+exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 10, secrets: [SMTP_URL] }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in again.');
+  await enforceLookupRateLimit(request, { key: `verify:${request.auth.uid}`, limit: 5 });
+  const account = await auth.getUser(request.auth.uid);
+  if (!account.email) throw new HttpsError('failed-precondition', 'Your account has no email address.');
+  if (account.emailVerified) return { sent: false, alreadyVerified: true };
+  const mailer = mailTransport();
+  const url = await auth.generateEmailVerificationLink(account.email);
+  await deliver(mailer, account.email, verificationEmail({ displayName: account.displayName, url }));
+  return { sent: true };
 });
 
 function publicProfile(uid, data) {

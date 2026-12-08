@@ -66,13 +66,17 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     final strengthColor = _strength < 0.4 ? AppColors.danger : (_strength < 0.8 ? AppColors.warning : AppColors.success);
     final strengthLabel = _strength < 0.4 ? 'Weak' : (_strength < 0.8 ? 'Medium' : 'Strong');
     return Scaffold(
-      appBar: const ScreenBar(''),
+      appBar: AppBar(
+        backgroundColor: AppColors.night,
+        foregroundColor: Colors.white,
+        toolbarHeight: 48,
+      ),
       body: AuthBackdrop(
         child: FormScroll(
           children: [
-            const Text('Create account', style: AppText.h1),
+            Text('Create account', style: AppText.h1),
             const SizedBox(height: 8),
-            const Text('Join ExpenseShare and start splitting.', style: AppText.muted),
+            Text('Join ExpenseShare and start splitting.', style: AppText.muted),
             const SizedBox(height: 28),
             Form(
               key: _form,
@@ -97,7 +101,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   const SizedBox(height: 18),
                   AppTextField(
                     label: 'Password',
-                    hint: 'Min 8 chars, 1 uppercase, 1 number',
+                    hint: 'At least 8 characters',
                     controller: _password,
                     obscure: _obscure,
                     prefixIcon: Icons.lock_outline_rounded,
@@ -138,7 +142,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Checkbox(value: _terms, onChanged: (v) => setState(() => _terms = v ?? false)),
-                const Expanded(
+                Expanded(
                   child: Padding(
                     padding: EdgeInsets.only(top: 12),
                     child: Text('I agree to the Terms of Service and Privacy Policy', style: AppText.muted),
@@ -156,7 +160,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
             Center(
               child: GestureDetector(
                 onTap: () => Navigator.pop(context),
-                child: const Text('Already have an account? Sign in',
+                child: Text('Already have an account? Sign in',
                     style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w800)),
               ),
             ),
@@ -216,11 +220,15 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   Widget build(BuildContext context) {
     final busy = ref.watch(authControllerProvider);
     return Scaffold(
-      appBar: const ScreenBar(''),
+      appBar: AppBar(
+        backgroundColor: AppColors.night,
+        foregroundColor: Colors.white,
+        toolbarHeight: 48,
+      ),
       body: AuthBackdrop(
         child: FormScroll(
           children: [
-            const IconTile(Icons.lock_reset_rounded, size: 64),
+            IconTile(Icons.lock_reset_rounded, size: 64),
             const SizedBox(height: 24),
             Text(_sent ? 'Check your inbox' : 'Reset password', style: AppText.h1),
             const SizedBox(height: 8),
@@ -253,13 +261,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(children: [
+                      Row(children: [
                         Icon(Icons.g_mobiledata_rounded, size: 30, color: AppColors.primary),
                         SizedBox(width: 8),
                         Expanded(child: Text('Google account', style: AppText.title)),
                       ]),
                       const SizedBox(height: 8),
-                      const Text(googleOnlyMessage, style: AppText.muted),
+                      Text(googleOnlyMessage, style: AppText.muted),
                       const SizedBox(height: 12),
                       SecondaryButton(
                         label: 'Back to sign in',

@@ -1,0 +1,6 @@
+{
+  "name": "e2e-load",
+  "private": true,
+  "type": "module",
+  "dependencies": { "firebase": "^11.0.0" }
+}

@@ -1,0 +1,79 @@
+{
+  "projectId": "splitwise-81abe",
+  "device": "Android emulator (API 34, x86_64) via flutter drive",
+  "generatedAt": "2026-11-27T18:56:20.889348",
+  "steps": [
+    {
+      "id": "B01",
+      "title": "Login as seeded user → dashboard (login latency)",
+      "ms": 6192,
+      "status": "slow",
+      "budgetMs": 4000,
+      "error": "Took 6192 ms, budget 4000 ms",
+      "screenshot": "SLOW_B01.png"
+    },
+    {
+      "id": "B02",
+      "title": "Dashboard shows the user's real expense (Groceries) from Firestore",
+      "ms": 74,
+      "status": "pass",
+      "budgetMs": 4000,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B03",
+      "title": "Groups tab lists the group \"Flat\"",
+      "ms": 248,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B04",
+      "title": "Friends tab lists Alice and Bob",
+      "ms": 247,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B05",
+      "title": "Profile tab renders",
+      "ms": 200,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B06",
+      "title": "Group screen loads the group expense list for a member who is NOT in every expense",
+      "ms": 1990,
+      "status": "fail",
+      "budgetMs": 2500,
+      "error": "Expected: no matching candidates   Actual: _TypeWidgetFinder:<Found 1 widget with type \"CircularProgressIndicator\": [             CircularProgressIndicator(<indeterminate>, state: _CircularProgressIndicatorState#02d74(ticker active)), | visible: CC / Good morning / Carol / Total balance / $30.00 / You owe overall / You owe / $30.00 / You are owed / $0.00 / Settle up / Balances / Reports / Recent activity / See all / Groceries / Flat · Today / you owe / $30.00 / Flat / 3 members · other / you owe / $30.00 / Groups / Search friends",
+      "screenshot": "FAIL_B06.png"
+    },
+    {
+      "id": "B07",
+      "title": "Back to home from group screen",
+      "ms": 85,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    },
+    {
+      "id": "B08",
+      "title": "Notification bell opens the inbox with the \"New expense\" notification",
+      "ms": 239,
+      "status": "pass",
+      "budgetMs": 2500,
+      "error": null,
+      "screenshot": null
+    }
+  ]
+}

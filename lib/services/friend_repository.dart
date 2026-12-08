@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/firestore_models.dart';
 import 'identifier_functions_client.dart';
+import 'notification_repository.dart';
 
 /// A user returned by [FriendRepository.searchUsers].
 class UserSearchResult {
@@ -50,8 +51,10 @@ class FriendRepository {
   FriendRepository({FirebaseFirestore? firestore, IdentifierFunctionsClient? functions, FirebaseAuth? auth})
       : _db = firestore ?? FirebaseFirestore.instance,
         _functionsOverride = functions,
-        _authOverride = auth;
+        _authOverride = auth,
+        _notifications = NotificationRepository(firestore: firestore);
   final FirebaseFirestore _db;
+  final NotificationRepository _notifications;
   final IdentifierFunctionsClient? _functionsOverride;
   final FirebaseAuth? _authOverride;
   IdentifierFunctionsClient? _functionsInstance;
@@ -90,23 +93,6 @@ class FriendRepository {
 
   // ── Lookups ────────────────────────────────────────────────────────────────
 
-  /// Looks up a registered user by email. Returns their uid + displayName, or
-  /// null if no account is found.
-  Future<({String uid, String name})?> findUserByEmail(String email) async {
-    final norm = email.trim().toLowerCase();
-    final snap = await _db
-        .collection('users')
-        .where('email', isEqualTo: norm)
-        .limit(1)
-        .get();
-    if (snap.docs.isEmpty) return null;
-    final doc = snap.docs.first;
-    return (
-      uid: doc.id,
-      name: (doc.data()['displayName'] as String?) ?? '',
-    );
-  }
-
   /// Finds registered users by username (prefix), email or verified mobile
   /// number. Matching runs server-side so phone lookups use Firebase Auth's
   /// verified numbers and never expose private identifier mappings.
@@ -123,15 +109,8 @@ class FriendRepository {
           .toList();
     } on IdentifierFunctionException catch (e) {
       if (e.code == 'functions-not-deployed') {
-        // Until searchUsers is deployed, email search still works directly.
-        final email = query.trim().toLowerCase();
-        if (RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-          final match = await findUserByEmail(email);
-          return [
-            if (match != null && match.uid != user.uid) UserSearchResult(uid: match.uid, displayName: match.name),
-          ];
-        }
-        throw const UserSearchException('Username and mobile search require the latest Firebase Functions deployment.');
+        // /users cannot be listed from the client (no bulk enumeration), so search needs the callable.
+        throw const UserSearchException('Search is temporarily unavailable. Please try again later.');
       }
       throw UserSearchException(e.message);
     } on SocketException {
@@ -141,54 +120,44 @@ class FriendRepository {
 
   // ── Mutations ──────────────────────────────────────────────────────────────
 
-  /// Sends a friend request from [senderUid] to the user with [recipientEmail].
+  /// Sends a friend request from [senderUid].
   ///
-  /// Returns a [FriendRequestResult] describing what happened so the UI can
-  /// show the right message.
+  /// Pass [recipientUid] for a user found via [searchUsers]. Pass only [recipientEmail] to add someone by e-mail:
+  /// the e-mail is resolved through the rate-limited search callable (profiles cannot be listed from the client);
+  /// when no account matches, an invite-only pending doc is stored instead.
   ///
-  /// Pass [recipientUid] for a user found via [searchUsers]; their email and
-  /// name are read from their profile. Pass only [recipientEmail] to invite
-  /// someone who is not registered yet.
+  /// A request is ONE document with a deterministic id, written in a transaction together with the recipient's
+  /// notification, so concurrent or repeated sends (from either side) cannot create duplicates.
   Future<FriendRequestResult> sendFriendRequest({
     required String senderUid,
     required String senderName,
+    String? senderEmail,
     String? recipientEmail,
     String? recipientUid,
   }) async {
     assert(recipientEmail != null || recipientUid != null);
     if (recipientUid == senderUid) return FriendRequestResult.self;
 
-    DocumentSnapshot<Map<String, dynamic>>? recipientDoc;
-    if (recipientUid != null) {
-      recipientDoc = await _db.collection('users').doc(recipientUid).get();
-      if (!recipientDoc.exists) return FriendRequestResult.notFound;
-    }
-    final norm = ((recipientDoc?.data()?['email'] as String?) ?? recipientEmail ?? '').trim().toLowerCase();
-    if (norm.isEmpty) return FriendRequestResult.notFound;
-
-    // Guard: can't add yourself.
-    final me = await _db.collection('users').doc(senderUid).get();
-    final myEmail = (me.data()?['email'] as String?)?.toLowerCase() ?? '';
-    if (myEmail == norm) {
-      return FriendRequestResult.self;
+    var targetUid = recipientUid;
+    var norm = (recipientEmail ?? '').trim().toLowerCase();
+    if (targetUid == null) {
+      if (norm.isEmpty) return FriendRequestResult.notFound;
+      if (senderEmail != null && senderEmail.trim().toLowerCase() == norm) return FriendRequestResult.self;
+      try {
+        targetUid = (await searchUsers(norm)).firstOrNull?.uid;
+      } catch (_) {
+        targetUid = null; // callable unreachable: fall back to an invite
+      }
     }
 
-    // Guard: request / friendship already exists (either direction).
-    final existing = await _col
-        .where('memberUids', arrayContains: senderUid)
-        .where('friendEmail', isEqualTo: norm)
-        .limit(1)
-        .get();
-    if (existing.docs.isNotEmpty) {
-      return FriendRequestResult.alreadyExists;
-    }
-
-    // Look up whether recipient is a registered user.
-    final DocumentSnapshot<Map<String, dynamic>>? match = recipientDoc ??
-        (await _db.collection('users').where('email', isEqualTo: norm).limit(1).get()).docs.firstOrNull;
-
-    if (match == null) {
-      // Recipient not registered — create an invite-only pending doc.
+    if (targetUid == null) {
+      // Not registered (as far as we can tell): invite-only doc, visible to the sender only.
+      final existing = await _col
+          .where('memberUids', arrayContains: senderUid)
+          .where('friendEmail', isEqualTo: norm)
+          .limit(1)
+          .get();
+      if (existing.docs.isNotEmpty) return FriendRequestResult.alreadyExists;
       await _col.add({
         'ownerUid': senderUid,
         'friendUid': null,
@@ -201,21 +170,13 @@ class FriendRepository {
       return FriendRequestResult.invited;
     }
 
-    final resolvedUid = match.id;
-    final recipientName = (match.data()?['displayName'] as String?) ?? norm;
+    final recipientDoc = await _db.collection('users').doc(targetUid).get();
+    if (!recipientDoc.exists) return FriendRequestResult.notFound;
+    norm = ((recipientDoc.data()?['email'] as String?) ?? norm).trim().toLowerCase();
+    if (norm.isEmpty) return FriendRequestResult.notFound;
+    final recipientName = (recipientDoc.data()?['displayName'] as String?) ?? norm;
 
-    // Guard: check the reverse direction too (they already sent us a request).
-    final reverse = await _col
-        .where('ownerUid', isEqualTo: resolvedUid)
-        .where('friendUid', isEqualTo: senderUid)
-        .limit(1)
-        .get();
-    if (reverse.docs.isNotEmpty) {
-      return FriendRequestResult.alreadyExists;
-    }
-
-    // A deterministic ID plus transaction makes the request idempotent even
-    // when both clients submit at nearly the same time.
+    final resolvedUid = targetUid;
     final requestRef = _col.doc(requestDocumentId(senderUid, resolvedUid));
     final created = await _db.runTransaction<bool>((transaction) async {
       final existing = await transaction.get(requestRef);
@@ -229,18 +190,27 @@ class FriendRepository {
         'memberUids': [senderUid, resolvedUid],
         'createdAt': FieldValue.serverTimestamp(),
       });
+      final note = NotificationInput(
+        toUid: resolvedUid,
+        actorUid: senderUid,
+        actorName: senderName,
+        actorEmail: senderEmail,
+        type: 'friend_request',
+        entityId: requestRef.id,
+        title: 'Friend request',
+        body: '$senderName wants to add you as a friend.',
+      );
+      transaction.set(_notifications.ref(note), note.toMap());
       return true;
     });
 
-    if (!created) return FriendRequestResult.alreadyExists;
-
-    return FriendRequestResult.sent;
+    return created ? FriendRequestResult.sent : FriendRequestResult.alreadyExists;
   }
 
-  /// Accepts a friend request identified by [requestDocId].
-  ///
-  /// - Flips the sender's doc to `status: 'active'`.
-  /// - Creates a mirrored doc owned by the acceptor.
+  /// Accepts a friend request identified by [requestDocId], in ONE atomic batch:
+  /// - flips the sender's request doc to `active`;
+  /// - creates the acceptor's mirror doc under a deterministic id (a double-tap cannot create a second one);
+  /// - notifies the sender.
   Future<void> acceptFriendRequest({
     required String requestDocId,
     required String acceptorUid,
@@ -268,22 +238,28 @@ class FriendRepository {
     }
 
     final batch = _db.batch();
-
-    // Flip the original request to active.
     batch.update(_col.doc(requestDocId), {'status': 'active'});
-
-    // Create the mirror doc for the acceptor.
-    final mirrorRef = _col.doc();
-    batch.set(mirrorRef, {
+    batch.set(_col.doc('mirror_$requestDocId'), {
       'ownerUid': acceptorUid,
       'friendUid': senderUid,
       'friendName': resolvedName,
       'friendEmail': resolvedEmail.trim().toLowerCase(),
       'status': 'active',
       'memberUids': [acceptorUid, senderUid],
+      'requestId': requestDocId,
       'createdAt': FieldValue.serverTimestamp(),
     });
-
+    _notifications.stage(
+        batch,
+        NotificationInput(
+          toUid: senderUid,
+          actorUid: acceptorUid,
+          actorName: acceptorName,
+          type: 'friend',
+          entityId: requestDocId,
+          title: 'Friend request accepted',
+          body: '$acceptorName accepted your friend request.',
+        ));
     await batch.commit();
   }
 

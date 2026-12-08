@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,7 +12,18 @@ class IdentifierFunctionsClient {
   final HttpClient _client;
   static const _region = 'us-central1';
 
-  Future<Map<String, dynamic>> call(String name, Map<String, dynamic> data, {String? idToken}) async {
+  /// [timeout] bounds the whole round-trip: an unreachable or slow Functions host must never freeze the UI
+  /// (sign-in used to wait on the OS network timeout, many seconds, before falling back).
+  Future<Map<String, dynamic>> call(String name, Map<String, dynamic> data,
+      {String? idToken, Duration timeout = const Duration(seconds: 8)}) async {
+    try {
+      return await _call(name, data, idToken: idToken).timeout(timeout);
+    } on TimeoutException {
+      throw const IdentifierFunctionException('The request timed out. Please try again.', 'timeout');
+    }
+  }
+
+  Future<Map<String, dynamic>> _call(String name, Map<String, dynamic> data, {String? idToken}) async {
     final projectId = Firebase.app().options.projectId;
     final uri = Uri.https('$_region-$projectId.cloudfunctions.net', name);
     final request = await _client.postUrl(uri);

@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- E2E (debug builds only): the app talks to the Firebase Auth/Firestore emulators over plain HTTP at 10.0.2.2. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

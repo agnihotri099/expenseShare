@@ -23,6 +23,8 @@ class SettlementRepository {
         );
   }
 
+  /// Records that [fromUid] (the signed-in payer) paid [toUid]. Only the payer can record a payment (security rules).
+  /// The payment and its notification commit atomically in one round-trip.
   Future<void> recordSettlement({
     String? groupId,
     required String fromUid,
@@ -31,22 +33,22 @@ class SettlementRepository {
     required String toName,
     required double amount,
   }) async {
-    await _col.add({
-      'groupId': groupId,
-      'fromUid': fromUid,
-      'fromName': fromName,
-      'toUid': toUid,
-      'toName': toName,
-      'amount': amount,
-      'memberIds': [fromUid, toUid],
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    await _notifications.send(
-      toUid: toUid,
-      actorUid: fromUid,
-      type: 'settle',
-      title: 'Payment received',
-      body: '$fromName settled up with you',
-    );
+    final ref = _col.doc();
+    final batch = _db.batch()
+      ..set(ref, {
+        'groupId': groupId,
+        'fromUid': fromUid,
+        'fromName': fromName,
+        'toUid': toUid,
+        'toName': toName,
+        'amount': amount,
+        'memberIds': [fromUid, toUid],
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    _notifications.stage(
+        batch,
+        NotificationInput(
+            toUid: toUid, actorUid: fromUid, type: 'settle', entityId: ref.id, title: 'Payment received', body: '$fromName settled up with you'));
+    await batch.commit();
   }
 }

@@ -10,7 +10,6 @@ import '../providers/auth_providers.dart';
 import '../providers/data_providers.dart';
 import '../widgets/app_widgets.dart';
 import 'home_screen.dart' show categoryIcon;
-import '../providers/currency_provider.dart';
 
 
 /// Navigation arguments for [AddExpenseScreen]: either creating a new
@@ -120,6 +119,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               children: [
                 AppTextField(
                   label: 'Description',
+                  maxLength: 100,
                   hint: 'e.g. Dinner at beach shack',
                   controller: _title,
                   prefixIcon: Icons.notes_rounded,
@@ -132,8 +132,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 ),
                 const SizedBox(height: 18),
                 AppTextField(
-                  label: 'Amount (${ref.watch(currencyProvider).code})',
-                  hint: '${ref.watch(currencyProvider).symbol} 0.00',
+                  label: 'Amount (${ref.watch(currencyForGroupProvider(_draft.group?.id)).code})',
+                  hint: '${ref.watch(currencyForGroupProvider(_draft.group?.id)).symbol} 0.00',
                   controller: _amount,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   prefixIcon: Icons.payments_outlined,
@@ -143,7 +143,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          const Text('Category', style: AppText.label),
+          Text('Category', style: AppText.label),
           const SizedBox(height: 10),
           StatefulBuilder(
             builder: (context, setLocal) => Wrap(
@@ -152,7 +152,16 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               children: [
                 for (final c in categories)
                   ChoiceChip(
-                    avatar: Icon(categoryIcon(c), size: 18),
+                    showCheckmark: false,
+                    backgroundColor: AppColors.surface,
+                    selectedColor: AppColors.accentFill,
+                    side: BorderSide(color: _draft.category == c ? (AppColors.dark ? AppColors.light : AppColors.accentFill) : AppColors.outline, width: _draft.category == c && AppColors.dark ? 2 : 1.25),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.button)),
+                    visualDensity: VisualDensity.standard,
+                    labelStyle: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _draft.category == c ? Colors.white : AppColors.ink),
+                    avatar: Icon(categoryIcon(c), size: 18, color: _draft.category == c ? Colors.white : AppColors.accent),
                     label: Text(c),
                     selected: _draft.category == c,
                     onSelected: (_) => setLocal(() => _draft.category = c),
@@ -277,7 +286,7 @@ class _PaidByScreenState extends ConsumerState<PaidByScreen> {
   }
 
   void _next(ExpenseDraft d, List<Person> options) {
-    final fmt = ref.read(currencyProvider);
+    final fmt = ref.read(currencyForGroupProvider(d.group?.id));
     if (!_multi) {
       d.payer = options.firstWhere((p) => p.id == _single, orElse: () => options.first);
       d.payers = [];
@@ -313,7 +322,7 @@ class _PaidByScreenState extends ConsumerState<PaidByScreen> {
     if (user == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final me = Person(user.uid, user.displayName, user.email, 0);
     _init(d, me);
-    final fmt = ref.watch(currencyProvider);
+    final fmt = ref.watch(currencyForGroupProvider(d.group?.id));
     final options = _options(d, me);
 
     final selected = options.where((p) => _ids.contains(p.id)).toList();
@@ -334,7 +343,7 @@ class _PaidByScreenState extends ConsumerState<PaidByScreen> {
                 AppCard(
                   child: Row(
                     children: [
-                      const IconTile(Icons.receipt_long_rounded),
+                      IconTile(Icons.receipt_long_rounded),
                       const SizedBox(width: 12),
                       Expanded(child: Text(d.title.isEmpty ? 'Expense' : d.title, style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
                       Text(fmt.format(d.amount), style: AppText.title.copyWith(color: AppColors.primary)),
@@ -353,7 +362,7 @@ class _PaidByScreenState extends ConsumerState<PaidByScreen> {
                 ),
                 const SizedBox(height: 12),
                 if (!_multi) ...[
-                  const Text('Who paid the full bill?', style: AppText.muted),
+                  Text('Who paid the full bill?', style: AppText.muted),
                   const SizedBox(height: 4),
                   for (final p in options)
                     ListTile(
@@ -367,7 +376,7 @@ class _PaidByScreenState extends ConsumerState<PaidByScreen> {
                       onTap: () => setState(() => _single = p.id),
                     ),
                 ] else ...[
-                  const Text('Tick everyone who paid and enter how much each person paid.', style: AppText.muted),
+                  Text('Tick everyone who paid and enter how much each person paid.', style: AppText.muted),
                   const SizedBox(height: 4),
                   for (final p in options)
                     Padding(
@@ -509,7 +518,7 @@ class _SelectParticipantsScreenState extends ConsumerState<SelectParticipantsScr
             ),
           Expanded(
             child: people.isEmpty
-                ? const StateMessage(icon: Icons.search_off_rounded, title: 'No matches', message: 'Try a different name.')
+                ? StateMessage(icon: Icons.search_off_rounded, title: 'No matches', message: 'Try a different name.')
                 : ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     children: [
@@ -519,7 +528,7 @@ class _SelectParticipantsScreenState extends ConsumerState<SelectParticipantsScr
                           value: true,
                           onChanged: null,
                           secondary: AppAvatar(name: meAsPerson.name, size: 40),
-                          title: const Text('You', style: AppText.body),
+                          title: Text('You', style: AppText.body),
                         ),
                       for (final f in people)
                         CheckboxListTile(
@@ -568,6 +577,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
   SplitMode _mode = SplitMode.equal;
   final Map<String, TextEditingController> _inputs = {};
   bool _saving = false;
+  bool _submitted = false; // set synchronously: a second tap in the same frame must not start another save
 
   TextEditingController _c(String id) => _inputs.putIfAbsent(id, () => TextEditingController());
 
@@ -630,11 +640,11 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
         SplitMode.equal => '',
       };
 
-  String? _error(ExpenseDraft d) {
-    if (_compute(d) != null) return null;
+  String? _error(ExpenseDraft d, Map<String, double>? computed) {
+    if (computed != null) return null;
     final sum = d.participants.fold<double>(0, (a, p) => a + _val(p.id));
     return switch (_mode) {
-      SplitMode.exact => 'Amounts total ${ref.read(currencyProvider).format(sum)} but the bill is ${ref.read(currencyProvider).format(d.amount)}',
+      SplitMode.exact => 'Amounts total ${ref.read(currencyForGroupProvider(d.group?.id)).format(sum)} but the bill is ${ref.read(currencyForGroupProvider(d.group?.id)).format(d.amount)}',
       SplitMode.percent => 'Percentages total ${sum.toStringAsFixed(1)}% — must be 100%',
       SplitMode.shares => 'Enter at least one share',
       SplitMode.equal => null,
@@ -643,7 +653,8 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
 
   Future<void> _save(ExpenseDraft d, Map<String, double> result) async {
     final me = ref.read(currentUserProvider);
-    if (me == null) return;
+    if (me == null || _submitted) return;
+    _submitted = true;
     setState(() => _saving = true);
     try {
       final payer = d.payer ?? Person(me.uid, me.displayName, me.email, 0);
@@ -681,6 +692,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
       showToast(context, d.editingId != null ? 'Expense updated' : 'Expense saved');
       Navigator.popUntil(context, (r) => r.settings.name == Routes.home || r.isFirst);
     } catch (e) {
+      _submitted = false; // allow a retry after a failure
       if (mounted) showToast(context, "Couldn't save expense. Check your connection and try again.", error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -691,7 +703,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
   Widget build(BuildContext context) {
     final d = (ModalRoute.of(context)?.settings.arguments as ExpenseDraft?) ?? ExpenseDraft();
     final result = _compute(d);
-    final err = _error(d);
+    final err = _error(d, result);
     return Scaffold(
       appBar: const ScreenBar('Split expense'),
       body: Column(
@@ -705,10 +717,10 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
                 AppCard(
                   child: Row(
                     children: [
-                      const IconTile(Icons.receipt_long_rounded),
+                      IconTile(Icons.receipt_long_rounded),
                       const SizedBox(width: 12),
                       Expanded(child: Text(d.title.isEmpty ? 'Expense' : d.title, style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      Text(ref.money(d.amount), style: AppText.title.copyWith(color: AppColors.primary)),
+                      Text(ref.watch(currencyForGroupProvider(d.group?.id)).format(d.amount), style: AppText.title.copyWith(color: AppColors.primary)),
                     ],
                   ),
                 ),
@@ -752,7 +764,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
                           ),
                         SizedBox(
                           width: 78,
-                          child: Text(result == null ? '—' : ref.money(result[p.id]!),
+                          child: Text(result == null ? '—' : ref.watch(currencyForGroupProvider(d.group?.id)).format(result[p.id]!),
                               textAlign: TextAlign.end, style: AppText.body.copyWith(fontWeight: FontWeight.w800)),
                         ),
                       ],
@@ -762,7 +774,7 @@ class _ExpenseSplittingScreenState extends ConsumerState<ExpenseSplittingScreen>
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: Row(children: [
-                      const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 18),
+                      Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 18),
                       const SizedBox(width: 8),
                       Expanded(child: Text(err, style: AppText.caption.copyWith(color: AppColors.danger))),
                     ]),
@@ -790,7 +802,7 @@ class ExpenseDetailsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final id = ModalRoute.of(context)?.settings.arguments as String?;
     if (id == null) {
-      return const Scaffold(body: StateMessage(icon: Icons.error_outline_rounded, title: 'Expense not found', message: 'Nothing to show here.'));
+      return Scaffold(body: StateMessage(icon: Icons.error_outline_rounded, title: 'Expense not found', message: 'Nothing to show here.'));
     }
     final docAsync = ref.watch(expenseDocProvider(id));
     final me = ref.watch(currentUserProvider);
@@ -800,7 +812,7 @@ class ExpenseDetailsScreen extends ConsumerWidget {
       error: (e, _) => Scaffold(body: StateMessage(icon: Icons.error_outline_rounded, title: "Couldn't load expense", message: '$e', color: AppColors.danger)),
       data: (e) {
         if (e == null) {
-          return const Scaffold(body: StateMessage(icon: Icons.delete_outline_rounded, title: 'Expense deleted', message: 'This expense no longer exists.'));
+          return Scaffold(body: StateMessage(icon: Icons.delete_outline_rounded, title: 'Expense deleted', message: 'This expense no longer exists.'));
         }
         final myUid = me?.uid;
         return Scaffold(
@@ -813,8 +825,9 @@ class ExpenseDetailsScreen extends ConsumerWidget {
                     arguments: AddExpenseArgs(editing: e, group: (group != null && group.id.isNotEmpty) ? group : null));
               },
             ),
+            if (e.createdBy == myUid)
             IconButton(
-              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+              icon: Icon(Icons.delete_outline_rounded, color: AppColors.danger),
               onPressed: () => showDialog(
                 context: context,
                 builder: (_) => AlertDialog(
@@ -830,7 +843,7 @@ class ExpenseDetailsScreen extends ConsumerWidget {
                         Navigator.pop(context);
                         showToast(context, 'Expense deleted');
                       },
-                      child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
+                      child: Text('Delete', style: TextStyle(color: AppColors.danger)),
                     ),
                   ],
                 ),
@@ -844,7 +857,7 @@ class ExpenseDetailsScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               Text(e.description, style: AppText.h2, textAlign: TextAlign.center),
               const SizedBox(height: 4),
-              Text(ref.money(e.amount), style: AppText.h1.copyWith(color: AppColors.primary, fontSize: 38), textAlign: TextAlign.center),
+              Text(ref.watch(currencyForGroupProvider(e.groupId)).format(e.amount), style: AppText.h1.copyWith(color: AppColors.primary, fontSize: 38), textAlign: TextAlign.center),
               const SizedBox(height: 4),
               Text('${e.groupId == null ? 'Friends' : e.groupName} · ${e.category}', style: AppText.muted, textAlign: TextAlign.center),
               const SizedBox(height: 24),
@@ -855,15 +868,15 @@ class ExpenseDetailsScreen extends ConsumerWidget {
                       ListRow(
                         leading: AppAvatar(name: p.uid == myUid ? 'You' : p.name, size: 36),
                         title: '${p.uid == myUid ? 'You' : p.name} paid',
-                        subtitle: ref.money(p.amount),
+                        subtitle: ref.watch(currencyForGroupProvider(e.groupId)).format(p.amount),
                       ),
-                    const Divider(color: AppColors.border),
+                    Divider(color: AppColors.border),
                     for (final p in e.participants)
                       ListRow(
                         leading: AppAvatar(name: p.uid == myUid ? 'You' : p.name, size: 36),
                         title: p.uid == myUid ? 'You' : p.name,
                         subtitle: '${e.splitType[0].toUpperCase()}${e.splitType.substring(1)} split',
-                        trailing: Text(ref.money(p.share), style: AppText.body.copyWith(fontWeight: FontWeight.w800)),
+                        trailing: Text(ref.watch(currencyForGroupProvider(e.groupId)).format(p.share), style: AppText.body.copyWith(fontWeight: FontWeight.w800)),
                       ),
                   ],
                 ),
